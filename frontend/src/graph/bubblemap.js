@@ -119,6 +119,7 @@ class BubbleMap {
     this.send(this.model.nodes.map((_, i) => i), [], this.model.links);
     // An empty map has no first frame to wait for, unless its nodes are still to come.
     if (!this.model.nodes.length && !this.options.streams) this.ui.wait.remove();
+    if (this.textTimer) this.flushText();
     this.reserve();
     return true;
   }
@@ -198,14 +199,17 @@ class BubbleMap {
     this.paintLegend();
   }
 
+  flushText() {
+    clearTimeout(this.textTimer);
+    this.textTimer = 0;
+    fillTable(this.ui.table, this.model);
+    this.paintLegend();
+  }
+
   /** The table and legend are refreshed at most a few times a second while data streams in. */
   refreshText() {
     if (this.textTimer) return;
-    this.textTimer = setTimeout(() => {
-      this.textTimer = 0;
-      fillTable(this.ui.table, this.model);
-      this.paintLegend();
-    }, this.model.nodes.length ? TABLE_REFRESH_MS : 0);
+    this.textTimer = setTimeout(() => this.flushText(), this.model.nodes.length ? TABLE_REFRESH_MS : 0);
   }
 
   /** The groups the renderer gives a hue: the largest first, ties by first appearance. */
