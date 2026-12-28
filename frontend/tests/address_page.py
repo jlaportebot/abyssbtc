@@ -25,8 +25,9 @@ EVIL = '<img src=x onerror="window.pwned=1">'
 CLS_SCRIPT = ("window.__cls=0;new PerformanceObserver(l=>{for(const e of l.getEntries())"
               "if(!e.hadRecentInput)window.__cls+=e.value}).observe({type:'layout-shift',buffered:true});")
 MAP_DONE = "document.querySelector('#m-cover')?.dataset.complete === 'true' && !!document.querySelector('#m-map').__map"
-# A bubble is at rest when two readings half a second apart agree.
-AT_REST = ("async (id) => { const now = String(await document.querySelector('#m-map').__map.locate(id));"
+# A bubble is at rest when the first frame has drawn and two readings half a second apart agree.
+AT_REST = ("async (id) => { if (document.querySelector('#m-map .bm-wait')) return false;"
+           " const now = String(await document.querySelector('#m-map').__map.locate(id));"
            " const same = now !== '' && now === window.__at; window.__at = now; return same; }")
 failures = []
 
