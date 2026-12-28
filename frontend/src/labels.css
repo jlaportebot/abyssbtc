@@ -1,0 +1,14 @@
+/* The /labels page; loaded by views/labels.js. */
+.label-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 8px; }
+#l-body .btn:disabled { color: var(--faint); border-color: var(--line); cursor: default; }
+#l-q { width: 260px; max-width: 100%; height: 30px; background: var(--bg); color: var(--fg); border: 1px solid var(--line2); border-radius: 3px; padding: 0 10px; font: 12px var(--mono); }
+#l-src { font: 12px var(--sans); color: var(--fg); background: var(--panel2); border: 1px solid var(--line2); border-radius: 3px; padding: 2px 8px; height: 30px; max-width: 100%; }
+.wrap-seg { flex-wrap: wrap; margin-bottom: var(--sp-2); }
+#l-body .label-toolbar { margin: var(--sp-2) 0 0; }
+#l-results th:first-child { width: 46%; }
+#l-sources { font-size: var(--t-12); }
+#l-sources td { height: auto; padding-top: 6px; padding-bottom: 6px; vertical-align: top; }
+#l-src-box, #l-box { margin-top: var(--sp-3); }
+@media (max-width: 760px) {
+  .t.cards#l-results td, .t.cards#l-sources td:first-child { grid-column: 1 / -1; }
+}

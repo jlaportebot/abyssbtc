@@ -1,0 +1,10 @@
+# PS4 = AMD Jaguar (btver2): SSE4.2, AVX, AES, PCLMUL, BMI1, MOVBE. No AVX2/BMI2/SHA-NI.
+# Cross-compiled on the Pi 5 with Debian's x86_64-linux-gnu toolchain.
+[target.x86_64-unknown-linux-gnu]
+linker = "x86_64-linux-gnu-gcc"
+rustflags = ["-C", "target-cpu=btver2"]
+
+[env]
+CC_x86_64_unknown_linux_gnu = "x86_64-linux-gnu-gcc"
+CXX_x86_64_unknown_linux_gnu = "x86_64-linux-gnu-g++"
+AR_x86_64_unknown_linux_gnu = "x86_64-linux-gnu-ar"

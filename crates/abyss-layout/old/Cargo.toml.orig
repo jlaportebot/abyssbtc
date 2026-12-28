@@ -1,0 +1,32 @@
+[package]
+name = "abyss-layout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abyss-core = { path = "../abyss-core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+rustc-hash.workspace = true
+smallvec.workspace = true
+arrayvec.workspace = true
+parking_lot.workspace = true
+# WASM-only deps
+wasm-bindgen = { version = "0.2", features = ["serde-serialize"], optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+js-sys = { version = "0.3", optional = true }
+serde-wasm-bindgen = "0.6"
+fastrand = "2"
+console_error_panic_hook = { version = "0.1", optional = true }
+
+[features]
+default = []
+wasm = ["abyss-core/wasm", "wasm-bindgen", "wasm-bindgen-futures", "js-sys", "console_error_panic_hook"]

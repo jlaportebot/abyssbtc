@@ -1,0 +1,70 @@
+[Unit]
+Description=Abyss local Bitcoin block explorer
+Documentation=https://github.com/jlaportebot/abyssbtc
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=abyss
+Group=abyss
+WorkingDirectory=/var/lib/abyss
+# ABYSS_RPC_PASS (Bitcoin Core RPC password) and RUST_LOG; chmod 600, never committed.
+EnvironmentFile=/var/lib/abyss/abyss.env
+ExecStart=/var/lib/abyss/bin/abyss --config /var/lib/abyss/abyss.toml
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+# RocksDB allocates through glibc, which by default opens up to 8 arenas per core
+# (64 on the PS4) and keeps each one's freed memory to itself. Two arenas with a
+# 128 KiB trim threshold return freed C++ pages promptly; mimalloc purges unused
+# Rust arena pages after 100 ms.
+Environment=MALLOC_ARENA_MAX=2
+Environment=MALLOC_TRIM_THRESHOLD_=131072
+Environment=MIMALLOC_PURGE_DELAY=100
+
+# The PS4 also runs electrs, mempool and BTCPay: cap Abyss before it can starve them.
+# MemoryMax counts page cache (the store and electrs files Abyss reads) as well as
+# the process's own memory. No MemoryHigh: with swap disabled (MemorySwapMax=0), a
+# MemoryHigh threshold below MemoryMax cannot reclaim anonymous pages and livelocks
+# the process in cgroup throttling; MemoryMax drops page cache first and triggers a
+# clean Restart=on-failure if anonymous memory ever exceeds the 3.5 GiB cap.
+MemoryMax=3584M
+# No swap: a swapped page is read back by whichever request next needs it.
+MemorySwapMax=0
+# electrs secondary (max_open_files=-1), our store, and many keep-alive sockets.
+LimitNOFILE=65536
+
+# Sandbox: whoever takes over the process finds its own directory, read-only but for the
+# store, and the electrs index, read-only; no other home files, devices or privileges.
+# The electrs path may be missing (Abyss then reports the index as down).
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindReadOnlyPaths=/var/lib/abyss
+BindReadOnlyPaths=-/var/lib/electrs/db/bitcoin
+BindPaths=/var/lib/abyss/db /var/lib/abyss/secondary
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

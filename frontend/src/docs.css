@@ -1,0 +1,52 @@
+/* The /docs page. Loaded by views/docs.js only. */
+.docs { max-width: 1280px; margin: 0 auto; }
+.docs .eh { min-height: 40px; }
+.docs #doc-q { width: min(360px, 100%); height: var(--hit); padding: 0 10px; font: inherit; font-size: var(--t-13); color: var(--fg); background: var(--panel); border: 1px solid var(--line2); border-radius: var(--rad-2); }
+.docs #doc-found { min-height: 18px; margin: 4px 0 0; font-size: var(--t-12); }
+.docs.searching .tabs { opacity: .5; pointer-events: none; }
+.docs.searching [role="tabpanel"] + [role="tabpanel"] { margin-top: var(--sp-5); }
+.doc-grid { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+.toc { position: sticky; top: calc(var(--top) + 8px); font-size: var(--t-12); }
+.toc > summary { display: none; }
+.toc-list { max-height: calc(100vh - var(--top) - 24px); overflow-y: auto; position: relative; }
+.toc b { display: block; margin: var(--sp-3) 0 2px; }
+.toc a { display: block; padding: 3px 8px; color: var(--dim); border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+.toc a:hover { color: var(--fg); }
+.toc a[aria-current] { color: var(--fg); border-left-color: var(--accent); background: var(--accent-bg); }
+.toc a[hidden] { display: none; }
+.doc-body { min-width: 0; }
+.doc-group > h2 { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--t-20); }
+.doc-group:first-child > h2 { margin-top: 0; }
+.doc-sec { background: var(--panel); border-radius: var(--rad-2); padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-3); scroll-margin-top: calc(var(--top) + 8px); overflow-wrap: break-word; }
+.route { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+.doc-sec h3 { margin: 0 0 var(--sp-2); font-size: var(--t-15); }
+.doc-sec p, .doc-sec ul { max-width: 78ch; margin: var(--sp-2) 0; line-height: 1.6; }
+.doc-sec code { font-family: var(--mono); font-size: .92em; }
+.formula { background: var(--panel2); padding: 1px 5px; border-radius: var(--rad-1); }
+.anchor { color: var(--faint); margin-left: 4px; }
+.verb { font-family: var(--mono); font-size: var(--t-11); color: var(--accent); background: var(--accent-bg); padding: 2px 6px; border-radius: var(--rad-1); margin-right: 4px; }
+.route h3 code { overflow-wrap: anywhere; }
+.doc-scroll { overflow-x: auto; }
+.doc-t td { vertical-align: top; white-space: normal; overflow: visible; height: auto; padding-top: 5px; padding-bottom: 5px; }
+.doc-t td:first-child { white-space: nowrap; }
+.doc-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--sp-3); margin: var(--sp-2) 0; font-size: var(--t-12); }
+.doc-meta dt { color: var(--dim); }
+.doc-meta dd { margin: 0; }
+.doc-sec pre { margin: 0; background: var(--panel2); border-radius: var(--rad-1); padding: var(--sp-2) var(--sp-3); overflow: auto; max-height: 420px; font-size: var(--t-12); line-height: 1.5; }
+.code { display: flex; gap: var(--sp-2); align-items: flex-start; margin: var(--sp-2) 0; }
+.code pre { flex: 1; min-width: 0; }
+.code-h { font-size: var(--t-11); color: var(--dim); margin-bottom: 0 !important; }
+.doc-sec summary { cursor: pointer; padding: 4px 0; color: var(--accent); font-size: var(--t-13); }
+.try form { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-end; margin: var(--sp-2) 0; }
+.try label { display: flex; flex-direction: column; font-size: var(--t-11); color: var(--dim); gap: 2px; min-width: 0; flex: 0 1 220px; }
+.try input { min-width: 0; width: 100%; height: var(--hit); padding: 0 8px; font: var(--t-12) var(--mono); color: var(--fg); background: var(--panel2); border: 1px solid var(--line2); border-radius: var(--rad-1); }
+.try-status { font-size: var(--t-12); }
+@media (max-width: 900px) {
+  .doc-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+  .toc { position: static; }
+  .toc > summary { display: block; cursor: pointer; min-height: var(--hit); line-height: var(--hit); color: var(--accent); }
+  .toc-list { max-height: 50vh; }
+  .toc a { padding: 9px 8px; }
+  .docs .eh-actions, .docs #doc-q { width: 100%; }
+}
+.docs #doc-found:empty { min-height: 0; margin: 0; }

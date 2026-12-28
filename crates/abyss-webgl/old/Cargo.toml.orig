@@ -1,0 +1,32 @@
+[package]
+name = "abyss-webgl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+abyss-core = { path = "../abyss-core" }
+abyss-layout = { path = "../abyss-layout" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+rustc-hash.workspace = true
+smallvec.workspace = true
+arrayvec.workspace = true
+parking_lot.workspace = true
+# WASM-only deps
+wasm-bindgen = { version = "0.2", features = ["serde-serialize"], optional = true }
+web-sys = { version = "0.3", features = ["WebGl2RenderingContext", "HtmlCanvasElement", "Window", "Document", "WebGlProgram", "WebGlShader", "WebGlBuffer", "WebGlVertexArrayObject", "WebGlTexture", "WebGlFramebuffer", "WebGlUniformLocation", "WebGlRenderbuffer"], optional = true }
+js-sys = { version = "0.3", optional = true }
+serde-wasm-bindgen = "0.6"
+console_error_panic_hook = { version = "0.1", optional = true }
+
+[features]
+default = ["wasm"]
+wasm = ["abyss-core/wasm", "abyss-layout/wasm", "wasm-bindgen", "web-sys", "js-sys", "console_error_panic_hook"]

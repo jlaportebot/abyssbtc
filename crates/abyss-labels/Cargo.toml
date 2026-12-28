@@ -1,0 +1,17 @@
+[package]
+name = "abyss-labels"
+description = "Address label sets: label file parsing, the merged in-memory index and the reloading store."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+abyss-core.workspace = true
+rustc-hash.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

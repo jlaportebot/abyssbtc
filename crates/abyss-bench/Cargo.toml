@@ -1,0 +1,30 @@
+[package]
+name = "abyss-bench"
+description = "HTTP load generator for Abyss: concurrency, duration, latency percentiles."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "abyss-bench"
+path = "src/main.rs"
+
+[dependencies]
+tokio.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http-body-util.workspace = true
+http.workspace = true
+bytes.workspace = true
+hdrhistogram.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+# The integration test runs a tiny hyper server, which needs the `server` feature.
+hyper = { workspace = true, features = ["server"] }

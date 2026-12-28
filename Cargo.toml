@@ -1,0 +1,134 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/abyss-core",
+    "crates/abyss-net",
+    "crates/abyss-electrs",
+    "crates/abyss-store",
+    "crates/abyss-chain",
+    "crates/abyss-trace",
+    "crates/abyss-labels",
+    "crates/abyss-server",
+    "crates/abyss-layout",
+    "crates/abyss-webgl",
+    "crates/abyss-bench",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+authors = ["jlaportebot"]
+repository = "https://github.com/jlaportebot/abyss"
+
+# Iteration builds for the PS4 (and live tests): fast enough to link on the Pi 5.
+# The server keeps unwinding so one panicking request can't kill the process.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 8
+debug = false
+
+# Final deploy build: `cargo build --profile dist`.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+
+# Fast local iteration on the memory-constrained Pi 5.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+
+# librocksdb's C++ is unusably slow at -O0.
+[profile.dev.package.librocksdb-sys]
+opt-level = 2
+
+# Build scripts and their dependencies never get debuginfo. Left unset, cargo gives a build dependency
+# the runtime debuginfo whenever the same crate is also a runtime dependency of the packages a command
+# selects. `cargo test -p abyss-chain` and `cargo clippy -p abyss-server` then built libc, memchr and
+# rustc-hash (bindgen's tree) with different profiles, so librocksdb-sys' build script re-ran and
+# recompiled RocksDB's C++ (15-60 min on the Pi) every time the package selection changed.
+[profile.dev.build-override]
+debug = false
+
+[profile.test]
+debug = "line-tables-only"
+
+[profile.bench]
+debug = false
+
+[workspace.dependencies]
+# internal
+abyss-core = { path = "crates/abyss-core" }
+abyss-net = { path = "crates/abyss-net" }
+abyss-electrs = { path = "crates/abyss-electrs" }
+abyss-store = { path = "crates/abyss-store" }
+abyss-chain = { path = "crates/abyss-chain" }
+abyss-trace = { path = "crates/abyss-trace" }
+abyss-labels = { path = "crates/abyss-labels" }
+abyss-layout = { path = "crates/abyss-layout" }
+
+# bitcoin
+bitcoin = { version = "0.32", default-features = false, features = ["std", "serde"] }
+bitcoin_slices = { version = "0.13", features = ["sha2"] }
+
+# async runtime + networking
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal", "fs"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures-util = "0.3"
+bytes = "1.12"
+
+# http
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "json", "matched-path"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["fs", "set-header", "trace"] }
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+http-body-util = "0.1"
+http = "1"
+
+# storage (0.24 = RocksDB 10.4.2; verified to read electrs' 9.10 DB as a secondary)
+rocksdb = { version = "0.24", default-features = false, features = ["zstd", "lz4", "snappy"] }
+
+# caching + data structures
+moka = { version = "0.12", features = ["sync", "future"] }
+rustc-hash = "2.1"
+smallvec = { version = "1.13", features = ["union", "const_generics", "serde"] }
+parking_lot = "0.12"
+arc-swap = "1.7"
+
+# serialization, hashing, compression
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+hex = "0.4"
+base64 = "0.22"
+faster-hex = "0.10"
+sha2 = "0.10"
+toml = "0.8"
+flate2 = "1"
+brotli = "8"
+
+# errors, logging, cli, allocator, metrics
+thiserror = "2.0"
+anyhow = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+clap = { version = "4.5", features = ["derive", "env"] }
+mimalloc = { version = "0.1", default-features = false }
+hdrhistogram = { version = "7.5", default-features = false }
+
+# wasm
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+web-sys = "0.3"
+console_error_panic_hook = "0.1"
+
+# dev
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+proptest = "1.4"
+tempfile = "3"

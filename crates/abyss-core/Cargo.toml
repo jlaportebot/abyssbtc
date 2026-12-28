@@ -1,0 +1,30 @@
+[package]
+name = "abyss-core"
+description = "Abyss shared vocabulary: hash/height newtypes, script and tx parsing, block scanning, the HTTP API wire types and the Explorer trait."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+bitcoin.workspace = true
+bitcoin_slices.workspace = true
+bytes.workspace = true
+serde.workspace = true
+sha2.workspace = true
+hex.workspace = true
+smallvec.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+proptest.workspace = true
+criterion.workspace = true
+hex.workspace = true
+
+[[bench]]
+name = "parse"
+harness = false

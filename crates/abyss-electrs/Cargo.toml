@@ -1,0 +1,21 @@
+[package]
+name = "abyss-electrs"
+description = "Read-only secondary view of the electrs 0.11 RocksDB index (headers, txid, funding, spending)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+abyss-core.workspace = true
+bitcoin.workspace = true
+rocksdb.workspace = true
+smallvec.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+tempfile.workspace = true

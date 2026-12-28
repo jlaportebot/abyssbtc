@@ -1,0 +1,12 @@
+/* The flow diagram of a transaction's Visualize tab; loaded by views/tx-sankey.js. */
+#sk-box { min-height: 370px; }
+.sankey { display: block; max-width: 100%; }
+.sankey text { fill: var(--fg); font: var(--t-11) var(--mono); white-space: pre; }
+.sk-flow { --k: var(--accent); cursor: default; outline: none; }
+.sk-flow[role="link"] { cursor: pointer; }
+.sk-output { --k: var(--s3); } .sk-change { --k: var(--warn); } .sk-fee { --k: var(--neg); } .sk-bundle, .sk-coinbase { --k: var(--faint); }
+.sk-flow path { stroke: var(--k); opacity: .4; }
+.sk-flow rect { fill: var(--k); }
+.sk-flow:hover path, .sk-flow:focus path { opacity: .85; }
+.sk-flow:focus text { text-decoration: underline; font-weight: 600; }
+.sk-node { fill: var(--line2); }

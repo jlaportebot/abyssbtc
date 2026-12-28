@@ -1,0 +1,23 @@
+[package]
+name = "abyss-store"
+description = "Abyss persistent cache (RocksDB): headers, block summaries, resolved txs, address scans, outspends."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+abyss-core.workspace = true
+bitcoin.workspace = true
+rocksdb.workspace = true
+parking_lot.workspace = true
+smallvec.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+proptest.workspace = true
+hex.workspace = true

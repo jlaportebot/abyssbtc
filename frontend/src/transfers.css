@@ -1,0 +1,22 @@
+/* /transfers. */
+.tr-meaning { margin: 0 0 var(--sp-3); font-size: var(--t-12); color: var(--dim); max-width: 100ch; }
+.tr-controls { margin-bottom: var(--sp-1); }
+.tr-controls .seg { align-self: center; }
+.tr-controls form { margin: 0; }
+.tr-label { font-size: var(--t-12); color: var(--dim); }
+.tr-error { font-size: var(--t-12); color: var(--neg); }
+.tr-status { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 30px; }
+.tr-status .src { margin: 0; }
+.tr-status .btn { flex: none; }
+.tr-status + .tabs { margin-top: var(--sp-1); }
+.tr-panel { min-height: 420px; }
+.tr-panel td .bar { display: block; max-width: none; height: 3px; margin-top: 2px; }
+.tr-panel td .bar i { margin-left: auto; }
+.tr-rest { margin: 0; padding: var(--sp-2) var(--sp-3); }
+.tr-rest:has([hidden]) { display: none; }
+@media (max-width: 760px) {
+  .tr-status { min-height: 48px; }
+  .tr-panel .t.cards tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tr-panel .t.cards td:first-child { grid-column: 1 / -1; }
+  .tr-panel .t.cards td:first-child::before { content: none; }
+}

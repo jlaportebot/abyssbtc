@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abyss</title>
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23111'/%3E%3Cpath d='M3 12h10M5 9h6M7 6h2' stroke='%234da3ff' stroke-width='2'/%3E%3C/svg%3E">
+<script>try{var t=JSON.parse(localStorage.getItem('abyss.prefs')||'{}').theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script type="importmap">{}</script>
+<!--PRELOAD-->
+<link rel="preload" href="/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/plex-sans-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/plex-mono-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/print.css" media="print">
+<script type="module" src="/main.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">ABYSS</a>
+  <nav><a href="/">Home</a><a href="/mempool">Mempool</a><a href="/transfers">Transfers</a><a href="/blocks">Blocks</a><a href="/network">Network</a><a href="/pools" class="hide-md">Pools</a><a href="/labels" class="hide-md">Labels</a><details class="menu more"><summary>More</summary><div class="menu-list"><a href="/pools" class="only-md">Pools</a><a href="/labels" class="only-md">Labels</a><a href="/wallet">Wallet</a><a href="/balances">Balances report</a><a href="/docs">Documentation</a><a href="/status">System status</a></div></details></nav>
+  <form id="sf" class="search" role="search" action="/search" autocomplete="off">
+    <input id="q" name="q" type="search" placeholder="Height, block hash, txid or address  ( / )" aria-label="Search" spellcheck="false" autocapitalize="off">
+    <button id="cmdk-open" class="btn kbd" type="button" aria-label="Open command palette" title="Command palette (Ctrl K or /)"><span class="k-key">Ctrl K</span><svg class="k-sym" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg></button>
+  </form>
+  <div class="tools">
+    <a class="tipchip" href="/status" title="Chain tip · system status"><i id="live" class="dot"></i><span id="tip" class="num">–</span></a>
+    <button id="unit" class="btn" type="button" title="Toggle sats / BTC">sats</button>
+    <button id="theme" class="btn" type="button" title="Theme: auto / light / dark">auto</button>
+  </div>
+</header>
+<main id="app" class="wrap"></main>
+<footer class="foot"><a href="/docs">Methodology</a><a href="/docs?tab=api">API</a><a href="https://github.com/jlaportebot/abyssbtc" target="_blank" rel="noopener noreferrer">Open source (GitHub)</a></footer>
+<noscript>Abyss requires JavaScript.</noscript>
+</body>
+</html>

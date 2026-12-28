@@ -1,0 +1,136 @@
+# Abyss server configuration. Every key is optional; the values shown are the
+# defaults. Unknown keys are rejected so typos fail loudly. No secrets here.
+
+# Address and port to listen on (host:port).
+listen = "0.0.0.0:8477"
+
+# Requests are answered when addressed to an IP address or "localhost". Any
+# other host name (421 otherwise) must be listed here, for example
+# ["abyss.lan", "ps4.local"].
+allowed_hosts = []
+
+# Directory holding the built frontend (index.html plus content-hashed assets).
+# Loaded into memory at startup. Unset or missing = API-only mode (warning).
+# static_dir = "/var/lib/abyss/static"
+
+# Response cache budget in bytes (128 MiB). Immutable entries are evicted LRU
+# by weight; per-block entries are dropped when the chain tip changes.
+cache_bytes = 134217728
+
+# Per-request timeout in milliseconds; exceeded requests get 504 "timeout".
+# Does not apply to the lifetime of SSE streams.
+request_timeout_ms = 30000
+
+# Requests handled at once; beyond this the server sheds load with
+# 503 "too_busy" instead of queueing.
+max_concurrent_requests = 2048
+
+# Open SSE streams (/api/events, /api/address/:addr/stream) allowed at once.
+max_sse_clients = 1024
+
+# Directory of address label files (*.csv: address,name,category; see docs/API.md
+# "Labels"), re-read when they change. Unset = built-in sets only.
+# labels_dir = "/var/lib/abyss/labels"
+
+# Settings for the chain engine (crates/abyss-chain/src/config.rs). Values are
+# the PS4 deployment. The RPC password is NOT here: it comes from the
+# ABYSS_RPC_PASS environment variable (abyss.env, chmod 600).
+#
+# RAM on the PS4 (measured, see docs/ARCHITECTURE.md section 11; the unit caps it at 3 GB):
+#   electrs index blocks, always in memory                           ~ 660 MB
+#   header chain                                                     ~ 300 MB
+#   block_cache 224 + tx_cache 32 + store_cache 64 + electrs_cache 96 = 416 MB at most
+#   response cache (cache_bytes above)                               = 128 MB at most
+#   RocksDB memtables, mempool model, summaries                      ~ 100 MB
+#   in use                                                           ~ 1.5 GB
+[engine]
+# Bitcoin Core JSON-RPC (Pi 4). The user name is not secret.
+rpc_url = "http://127.0.0.1:8332"
+rpc_user = "bitcoin"
+# Concurrent RPC calls; Core runs rpcthreads=4 on a 2 GB Pi 4, keep it modest.
+rpc_max_concurrent = 4
+# Shared RPC slots reserved for interactive calls; background work (mempool
+# bootstrap, block resolution, scans, traces) uses at most
+# `rpc_max_concurrent - rpc_reserved_interactive` slots at once, so a user's
+# tx lookup never queues behind bulk work.
+rpc_reserved_interactive = 1
+# Core P2P endpoint for headers, blocks and transaction relay.
+p2p_addr = "127.0.0.1:8333"
+
+# electrs RocksDB, opened read-only as a secondary instance.
+electrs_db = "/var/lib/electrs/db/bitcoin"
+# Scratch dir for that secondary (must be writable by the service user).
+electrs_secondary_dir = "/var/lib/abyss/secondary"
+# electrs index block cache, MiB.
+electrs_cache_mb = 96
+# How long a query waits for the electrs index to finish opening (~18 s cold), ms.
+electrs_wait_ms = 5000
+
+# Abyss store (own RocksDB, never the electrs DB).
+store_path = "/var/lib/abyss/db"
+# Store byte budget on disk, GiB (oldest entries are collected first).
+store_budget_gb = 20
+# Store block cache, MiB.
+store_cache_mb = 64
+
+# Raw block cache, MiB, and the newest blocks never evicted from it.
+block_cache_mb = 224
+pinned_blocks = 12
+# Decoded transaction cache, MiB.
+tx_cache_mb = 32
+# How long an unconfirmed transaction stays cached, ms (must be > 0).
+unconfirmed_tx_ttl_ms = 30000
+# Block summaries kept in memory.
+summary_cache_entries = 20000
+
+# Block fetches that bulk address scans (and other cold loads) run at once. Short scans
+# and the openings of long ones each have as many again, so they never queue behind bulk.
+fetch_concurrency = 4
+# Heavy scans that may run a bulk batch at once, and the number of unscanned heights
+# above which a scan counts as heavy.
+max_heavy_address_jobs = 2
+heavy_scan_heights = 24
+# Synchronous budget of an address request (ms) and the newest funding heights it waits for.
+address_budget_ms = 1500
+address_budget_heights = 200
+# Address scans run only while someone waits for them or streams them; with nobody
+# left they pause after this grace (s), keeping their progress for the next request.
+address_idle_grace_secs = 30
+# Bulk batches (8 heights of one long scan) that run at once. A scan gives its place
+# back after each batch, so all watched scans advance in turn. Scans of at most 32
+# heights, and the newest 8 of longer ones, need no place; 8 of those run at once
+# (6 at most for long scans), newest request first.
+address_max_active_scans = 3
+# Block fetches per second all address scans together may make from Core, after a
+# burst of this many back to back (protects the Pi 4). Bulk batches leave 16 tokens of
+# the burst (half of it if smaller) to the urgent fetches above, which therefore go first.
+address_scan_blocks_per_sec = 10
+address_scan_burst = 32
+# Total time /api/blocks may spend on cold block stats, ms.
+blocks_budget_ms = 300
+
+# Newest blocks whose summaries are warmed at startup, and whose transaction
+# lists are resolved (getblock verbosity 3) at startup.
+warm_blocks = 12
+warm_resolve_blocks = 3
+
+# Interval of the getbestblockhash safety poll, seconds.
+safety_poll_secs = 30
+# Interval of the mempool reconcile against getrawmempool, seconds.
+mempool_reconcile_secs = 60
+# Raw transactions asked of the peer at once while the mempool is loaded at startup.
+mempool_bootstrap_batch = 500
+# Longest that load waits for the peer's first transaction announcement, ms.
+mempool_first_inv_wait_ms = 15000
+# Follow the mempool (set false for read-only history use).
+mempool_enabled = true
+# Newest blocks the background stats backfill fetches stats for (0 disables it).
+stats_backfill_blocks = 4032
+# Delay between backfilled blocks, ms (gentle on a Pi 4).
+stats_backfill_interval_ms = 2000
+# Delay between blocks of that window resolved for exact fee rates below 1 sat/vB, ms
+# (0 disables it). Each resolve costs the node about 2 s of CPU.
+stats_refine_interval_ms = 30000
+# Newest blocks whose profile (/api/blocks/profile, /api/transfers) is held in memory; those
+# without one are read from the node at the pace above, newest first (0 disables it).
+profile_backfill_blocks = 1008

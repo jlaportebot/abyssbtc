@@ -1,0 +1,38 @@
+[package]
+name = "abyss-chain"
+description = "Abyss query engine: implements abyss_core::Explorer over electrs DB, Core RPC/P2P and abyss-store."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+abyss-core.workspace = true
+abyss-net.workspace = true
+abyss-electrs.workspace = true
+abyss-store.workspace = true
+abyss-trace.workspace = true
+bitcoin.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+bytes.workspace = true
+hex.workspace = true
+moka.workspace = true
+parking_lot.workspace = true
+arc-swap.workspace = true
+rustc-hash.workspace = true
+smallvec.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+toml.workspace = true
+hdrhistogram.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+tempfile.workspace = true
+proptest.workspace = true
+tracing-subscriber.workspace = true

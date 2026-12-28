@@ -1,0 +1,84 @@
+/* The wallet page. */
+.wl-entry { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+#wl-key { flex: 1 1 420px; min-width: 0; height: 32px; padding: 0 var(--sp-3); color: var(--fg); background: var(--bg); border: 1px solid var(--line2); border-radius: var(--rad-1); font: var(--t-12) var(--mono); }
+#wl-form [type="submit"] { border-color: var(--accent); }
+#wl-problem { margin: var(--sp-2) 0 0; }
+#wl-problem:empty { margin: 0; }
+#wl-about { margin: var(--sp-2) 0; max-width: 90ch; }
+.wl-options > summary { cursor: pointer; width: fit-content; color: var(--accent); font-size: var(--t-12); }
+.wl-fields { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-2); }
+.wl-fields label { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-11); color: var(--dim); }
+.wl-fields input, .wl-fields select { height: var(--hit); padding: 0 var(--sp-2); color: var(--fg); background: var(--bg); border: 1px solid var(--line2); border-radius: var(--rad-1); font: var(--t-12) var(--mono); }
+#wl-gap { width: 90px; }
+
+.wl-status { margin: var(--sp-3) 0 0; min-height: 36px; display: flex; align-items: center; }
+#wl-note { margin: 0 0 var(--sp-1); min-height: 24px; }
+#wl-sum .cells { grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); }
+#wl-sum .cell:first-child .v { --max: var(--t-28); line-height: 32px; }
+#wl-sum .v { line-height: 32px; }
+.wl-cols { align-items: stretch; }
+.wl-cols > .panel { display: flex; flex-direction: column; }
+/* The chart takes what the Chains panel beside it needs, and no more. */
+#wl-chart { flex: 1 1 0; min-height: 200px; height: auto; }
+.wl-chain + .wl-chain { margin-top: var(--sp-3); border-top: 1px solid var(--line); padding-top: var(--sp-3); }
+.wl-chain p { margin: 0 0 var(--sp-1); }
+.wl-chain h3 { color: var(--fg); margin-bottom: var(--sp-1); }
+.wl-next { min-height: 24px; overflow-wrap: anywhere; }
+
+.wl-tools { padding: var(--sp-2) var(--sp-4) 0; margin: 0 0 var(--sp-1); min-height: 30px; }
+.wl-tools .src { margin: 0; }
+#wl-intro { margin-top: var(--sp-3); border-top: 1px solid var(--line); padding-top: var(--sp-3); }
+#wl-intro h2, .wl-none h2 { margin: 0; }
+.wl-none { margin-top: var(--sp-3); }
+#wl-intro ul, .wl-none ul { margin: var(--sp-2) 0; padding-left: var(--sp-4); }
+.wl-none li { overflow-wrap: anywhere; margin-bottom: var(--sp-1); }
+.wl-none h3 { margin-top: var(--sp-3); }
+.filter input[type="checkbox"] { width: 16px; height: 16px; }
+.wl-more { margin: 0; text-align: center; }
+.wl-more button { margin: var(--sp-2) 0; }
+.wl-limit tbody tr:nth-child(n + 101) { display: none; }
+.wl-addr th:nth-child(1) { width: 84px; }
+.wl-addr th:nth-child(2) { width: 64px; }
+.wl-addr th:nth-child(3) { width: 24%; }
+.wl-addr th:nth-child(7) { width: 56px; }
+.wl-tx th:nth-child(1) { width: 150px; }
+.wl-tx th:last-child { width: 150px; }
+#wl-map:has(> .state) { height: auto; }
+
+@media (max-width: 1100px) {
+  .wl-cols > .panel { grid-column: 1 / -1; }
+  #wl-addresses, #wl-transactions { overflow-x: auto; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .wl-addr { min-width: 960px; }
+  .wl-tx { min-width: 820px; }
+  #wl-sum .cells { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #wl-sum .cell:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  #wl-key { flex-basis: 100%; height: 44px; font-size: 16px; }
+  .wl-entry .btn { flex: 1; }
+  .wl-options > summary { min-height: 44px; display: flex; align-items: center; }
+  .wl-fields label { flex: 1 1 100%; }
+  .wl-fields input, .wl-fields select { width: 100%; font-size: 16px; }
+  .wl-status { min-height: 54px; }
+  #wl-sum .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #wl-sum .cell:first-child { grid-column: 1 / -1; }
+  #wl-sum .cell:last-child { grid-column: auto; }
+  #wl-chart { min-height: 200px; }
+  .filter { min-height: 44px; }
+  .t.cards.wl-addr td.c-addr { grid-column: 1 / -1; order: -1; }
+  .t.cards.wl-addr td.c-addr::before, .t.cards.wl-tx td.c-where::before { content: none; }
+  .t.cards.wl-tx td.c-where:empty { display: none; }
+  .t.cards.wl-tx td.c-where { grid-column: 1 / -1; }
+  .t.cards.wl-tx td.c-time { grid-column: 1 / -1; }
+  .t.cards.wl-tx td.c-txid { grid-column: span 2; }
+  .wl-limit tbody tr:nth-child(n + 101) { display: none; }
+}
+@media print {
+  #wl-input, .wl-tools label, .wl-more, #wl-note button { display: none !important; }
+  .wl-limit tbody tr:nth-child(n + 101) { display: table-row !important; }
+  [role="tabpanel"]#tp-addresses[hidden], [role="tabpanel"]#tp-transactions[hidden] { display: block !important; }
+  #wl-addresses, #wl-transactions { overflow: visible; }
+  .wl-addr, .wl-tx { min-width: 0; font-size: 9px; }
+}

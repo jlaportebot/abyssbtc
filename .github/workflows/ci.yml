@@ -1,0 +1,126 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Jobs to run, e.g. "core engine" (empty for all)
+        default: ""
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    if: ${{ !inputs.only || contains(inputs.only, 'fmt') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: fmt
+      - run: cargo fmt --all --check
+
+  core:
+    if: ${{ !inputs.only || contains(inputs.only, 'core') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: core
+      - run: cargo clippy -p abyss-core -p abyss-net -p abyss-trace -p abyss-labels -p abyss-layout -p abyss-webgl -p abyss-bench --all-targets -- -D warnings
+      - run: cargo test --no-fail-fast -p abyss-core -p abyss-net -p abyss-trace -p abyss-labels -p abyss-layout -p abyss-webgl -p abyss-bench
+      - run: python3 scripts/test_import_ofac.py
+
+  engine:
+    if: ${{ !inputs.only || contains(inputs.only, 'engine') }}
+    runs-on: ubuntu-latest
+    env:
+      # RocksDB's C++ debug info is over 1 GB per archive, unused, and read again by every link.
+      CFLAGS: -g0
+      CXXFLAGS: -g0
+    steps:
+      # RocksDB C++ plus four crates' test binaries outgrow the runner's free disk when the
+      # restored cache is stale (any profile change): drop preinstalled SDKs the job never uses.
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: engine
+          cache-on-failure: true
+      - run: |
+          dpkg -s clang libclang-dev >/dev/null 2>&1 || {
+            sudo apt-get update -y
+            sudo apt-get install -y clang libclang-dev
+          }
+      - run: cargo clippy -p abyss-electrs -p abyss-store -p abyss-chain -p abyss-server --all-targets -- -D warnings
+      - run: cargo test --no-fail-fast -p abyss-electrs -p abyss-store -p abyss-chain -p abyss-server
+
+  wasm:
+    if: ${{ !inputs.only || contains(inputs.only, 'wasm') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: wasm
+      - run: cargo build -p abyss-layout --target wasm32-unknown-unknown --release
+      - run: cargo clippy -p abyss-webgl --target wasm32-unknown-unknown -- -D warnings
+
+  frontend:
+    if: ${{ !inputs.only || contains(inputs.only, 'frontend') }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: frontend
+          cache-all-crates: true
+      # wasm-pack fetches the wasm-bindgen CLI matching Cargo.lock and wasm-opt itself.
+      - run: command -v wasm-pack >/dev/null || cargo install wasm-pack --locked
+      - run: scripts/build-wasm.sh
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install playwright pillow
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          CHROME="$(find "$HOME/.cache/ms-playwright" -type f -name chrome \( -path '*/chrome-linux/*' -o -path '*/chrome-linux64/*' \) | head -1)"
+          [ -n "$CHROME" ] || { echo "chromium not found in playwright cache" >&2; exit 1; }
+          sudo ln -sf "$CHROME" /usr/bin/chromium
+      - run: python3 scripts/build-frontend.py
+      - run: python3 scripts/frontend-suite.py --jobs 2 --shard ${{ matrix.shard }}

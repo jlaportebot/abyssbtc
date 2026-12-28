@@ -1,0 +1,34 @@
+/* Printed pages (linked with media="print"): light, no navigation, whole rows, links as text. */
+html:root:root {
+  --bg: #ffffff; --panel: #ffffff; --panel2: #ffffff; --panel3: #e3e7ed; --line: #d5dae2; --line2: #9aa4b2;
+  --fg: #131922; --dim: #3f4958; --faint: #4b5666; --accent: #0a58c2; --accent-bg: #0a58c214; --on-accent: #ffffff;
+  --pos: #0b6e45; --neg: #b92b33; --warn: #805200;
+  color-scheme: light;
+}
+@page { margin: 12mm 10mm; }
+body { background: #fff; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.top, .foot, .tabs, .menu, .eh-actions, .toolbar, .seg, .btn, .copy, .how, .kbd, .vh, .vlist, .bm-zoom, .inline-form, #bl-input, dialog, .toast { display: none !important; }
+.wrap { max-width: none; min-height: 0; padding: 0; }
+a { color: inherit !important; text-decoration: none !important; }
+.cols { display: block; }
+.cols > *, .panel { margin: 0 0 8px; }
+.panel { border: 1px solid var(--line); box-shadow: none; }
+.panel h2, .ph, h1, h2 { break-after: avoid; }
+tr, .vr, canvas, img, .cell, .chart, .kv > div, .panel:has(canvas) { break-inside: avoid; }
+/* A form that has not been asked anything has nothing to report. */
+.panel:has(.inline-form):has(.empty) { display: none !important; }
+thead { display: table-header-group; }
+svg, img { max-width: 100% !important; }
+canvas { max-width: 100% !important; object-fit: contain; }
+.cells * { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+.print-only { display: block !important; }
+/* A tab that is part of the report whichever tab is open. */
+[role="tabpanel"].print-also[hidden] { display: block !important; }
+table.print-t { display: table !important; width: 100%; border-collapse: collapse; }
+.print-t th, .print-t td { padding: 2px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.print-t .r { text-align: right; }
+.print-t .c-id { font-family: var(--mono); font-size: 9px; overflow-wrap: anywhere; }
+.print-t .hide-sm, td.hide-sm, th.hide-sm { display: table-cell !important; }
+.t td, .t th { height: auto; white-space: normal; overflow: visible; }
+.print-foot { break-before: avoid; margin-top: 12px; border-top: 1px solid var(--line2); padding-top: 4px; font-size: 9px; overflow-wrap: anywhere; break-inside: avoid; }
+.print-foot p { margin: 0; }
