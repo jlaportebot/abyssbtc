@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "mock"))
 import entity  # noqa: E402
 import fixtures as fx  # noqa: E402
-from playwright.sync_api import sync_playwright  # noqa: E402
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright  # noqa: E402
 
 # The bubble map draws with WebGL2 in a worker; headless needs the software renderer for it.
 ARGS = ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
@@ -137,6 +137,48 @@ def map_filters(browser, base):
     page.wait_for_function("document.querySelector('#m-cover').textContent.includes('Depth 2')", timeout=WAIT)
     page.wait_for_function("document.querySelector('#m-map').__map.model.nodes.length > 62", timeout=WAIT)
     check(not page.errors, f"filters: {page.errors[:3]}")
+    close(page)
+
+
+EXPANDED = ("() => { const m = document.querySelector('#m-cover').textContent.match(/(\\d+) wallets expanded/);"
+            " return !!m && Number(m[1]) > 1; }")
+
+
+def depth_while_scanning(browser, base):
+    """Depth expands once the asked-for transactions are read, though the history scan goes on."""
+    page = open_page(browser)
+    page.goto(f"{base}/address/{fx.PARTIAL}?tab=visualize")
+    page.wait_for_selector("#m-depth", timeout=WAIT)
+    page.fill("#m-depth", "2")
+    page.locator("#m-depth").dispatch_event("change")
+    try:
+        page.wait_for_function(EXPANDED, timeout=WAIT)
+    except PlaywrightTimeout:
+        check(False, f"no expansion while scanning: {page.inner_text('#m-cover')[:160]}")
+    check(not page.errors, f"depth while scanning: {page.errors[:3]}")
+    close(page)
+
+
+def rate_limited_peers_are_retried(browser, base):
+    """A wallet the server throttles is asked for again, not silently left out."""
+    page = open_map(browser, base)
+    refused = {}
+
+    def throttle(route):
+        url = route.request.url
+        refused[url] = refused.get(url, 0) + 1
+        if fx.BUSY in url or refused[url] > 4:
+            return route.continue_()
+        return route.fulfill(status=429, content_type="application/json", body="{}")
+
+    page.route("**/flows?*", throttle)
+    page.fill("#m-depth", "2")
+    page.locator("#m-depth").dispatch_event("change")
+    page.wait_for_function("!document.querySelector('#m-cover').textContent.includes('expanding')"
+                           " && document.querySelector('#m-cover').textContent.includes('Depth 2')", timeout=6 * WAIT)
+    cover = page.inner_text("#m-cover")
+    asked = len([u for u in refused if fx.BUSY not in u])
+    check(f"{asked + 1} wallets expanded" in cover, f"throttled wallets dropped ({asked} asked): {cover[:160]}")
     close(page)
 
 
@@ -459,7 +501,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path="/usr/bin/chromium", args=ARGS)
         try:
-            for step in (adapter_and_zero, cover_sentence, map_figures, map_filters, map_keyboard_and_links, map_grows, scan_one_state, rows_wait_ten_seconds, done_without_summary, scan_progress, exposure_tab,
+            for step in (adapter_and_zero, cover_sentence, map_figures, map_filters, depth_while_scanning, rate_limited_peers_are_retried, map_keyboard_and_links, map_grows, scan_one_state, rows_wait_ten_seconds, done_without_summary, scan_progress, exposure_tab,
                          data_tab, summary_export, missing_and_failing, no_markup, layout):
                 before = len(failures)
                 step(browser, base)

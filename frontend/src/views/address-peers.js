@@ -29,6 +29,8 @@ export function coverText(flows, total, hopInfo = null) {
     const target = hopInfo.depth === 0 ? '∞' : f.int(hopInfo.depth);
     const state = hopInfo.running ? ', expanding…' : hopInfo.stopped ? ', stopped early' : '';
     hopLine = `Depth ${target} (hop ${f.int(hopInfo.reached)}${state}): ${f.int(hopInfo.expanded)} wallets expanded · ${f.int(hopInfo.wallets)} addresses · ${f.int(hopInfo.flows)} flows. `;
+    if (hopInfo.unread) hopLine += `${f.int(hopInfo.unread)} wallets could not be read and are missing. `;
+    if (hopInfo.partial) hopLine += `${f.int(hopInfo.partial)} wallets are still being scanned, so some of their payments may be missing. `;
   }
   return `${hopLine}Covers ${scope}.${progress} Received ${f.amount(flows.received)}, sent ${f.amount(flows.sent)}, fees ${f.amount(flows.fees)} ${unit}. `
     + 'Amounts are net per transaction: change coming back counts in neither, so they can be smaller than the totals above.';

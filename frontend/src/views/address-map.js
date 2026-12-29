@@ -17,6 +17,7 @@ const TOP = 60;
 const SATS_PER_BTC = 1e8;
 const HOP_CONCURRENCY = 3;
 const HOP_POLL_MAX = 3;
+const RATE_WAIT_MS = 2000;
 const INPUT_DEBOUNCE_MS = 350;
 /** Below this width the bubbles carry their table row numbers instead of names. */
 const PHONE = '(max-width: 600px)';
@@ -34,6 +35,11 @@ const parseLimit = (raw, fallback) => {
   const n = Number.parseInt(s, 10);
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 };
+
+/** The asked-for transactions are analysed, even if the address history is still being scanned. */
+const isWindowRead = (flows) => flows.complete || (flows.txs > 0 && flows.resolved >= flows.txs);
+
+const idleHops = () => ({ running: false, stopped: false, done: false, reached: 1, wallets: 0, flows: 0, unread: 0, partial: 0 });
 
 /** Row numbers by amount moved, the same in the table and on a phone's bubbles. */
 const rowNumbers = (counterparties) => new Map([...counterparties]
@@ -65,7 +71,7 @@ class AddressMap {
     Object.assign(this, { flows: null, view: null, selected: null, map: null, loading: null, table: null, shownGraph: '', failure: '' });
     this.hopMap = new Map();
     this.extraPeers = [];
-    this.hopState = { running: false, stopped: false, reached: 1, wallets: 0, flows: 0 };
+    this.hopState = idleHops();
     this.ctrl = new AbortController();
     this.hopCtrl = new AbortController();
     this.timer = 0;
@@ -80,7 +86,7 @@ class AddressMap {
     this.stop();
     this.hopMap.clear();
     this.extraPeers = [];
-    this.hopState = { running: false, stopped: false, reached: 1, wallets: 0, flows: 0 };
+    this.hopState = idleHops();
     this.syncStopBtn();
     this.ctrl = new AbortController();
     this.poll();
@@ -116,33 +122,35 @@ class AddressMap {
       this.hopMap.set(this.store.address, { depth: 0, flows });
       this.failure = '';
       this.apply();
-      if (!flows.complete) {
-        this.timer = setTimeout(() => this.poll(), POLL_MS);
-      } else if (this.depth !== 1 && !this.hopState.running && !this.hopState.stopped) {
-        this.expandHops();
-      }
+      if (!flows.complete) this.timer = setTimeout(() => this.poll(), POLL_MS);
+      this.maybeExpand();
     } catch (e) {
       if (e.name !== 'AbortError' && !signal.aborted) this.fail(e);
     }
   }
 
-  /** Fetch one peer wallet's flows politely (polling up to a few times if still scanning). */
+  /** Starts the multi-hop walk once there is something to walk from. */
+  maybeExpand() {
+    const { running, stopped, done } = this.hopState;
+    if (this.depth === 1 || running || stopped || done) return;
+    if (this.flows && isWindowRead(this.flows)) this.expandHops();
+  }
+
+  /** Fetch one peer wallet's flows. A throttled request is waited out, not counted. */
   async fetchPeerFlows(address, signal) {
     const url = `${addrUrl(address)}/flows?txs=${this.txs}&top=${TOP}`;
     let last = null;
-    for (let attempt = 0; attempt < HOP_POLL_MAX; attempt++) {
-      if (signal.aborted) return last;
+    let attempt = 0;
+    while (attempt < HOP_POLL_MAX && !signal.aborted) {
       try {
         last = await api.get(url, { signal, force: true });
-        if (last.complete) return last;
+        if (isWindowRead(last)) return last;
       } catch (e) {
-        if (signal.aborted || e.name === 'AbortError') return last;
-        if (e.status === 429) {
-          await sleep(1500, signal);
-          continue;
-        }
-        return last;
+        if (e.status !== 429) return last;
+        await sleep(RATE_WAIT_MS, signal);
+        continue;
       }
+      attempt++;
       await sleep(POLL_MS, signal);
     }
     return last;
@@ -153,7 +161,7 @@ class AddressMap {
     if (!this.flows || this.depth === 1) return;
     this.stopHops(false);
     const { signal } = this.hopCtrl;
-    this.hopState = { running: true, stopped: false, reached: 1, wallets: this.hopMap.size, flows: 0 };
+    this.hopState = { ...idleHops(), running: true, wallets: this.hopMap.size };
     this.syncStopBtn();
     this.paintCover();
 
@@ -179,7 +187,12 @@ class AddressMap {
           if (i >= frontier.length) return;
           const addr = frontier[i];
           const peerFlows = await this.fetchPeerFlows(addr, signal);
-          if (signal.aborted || !peerFlows) continue;
+          if (signal.aborted) return;
+          if (!peerFlows) {
+            this.hopState.unread++;
+            continue;
+          }
+          if (!peerFlows.scan.complete) this.hopState.partial++;
           this.hopMap.set(addr, { depth: currentHop, flows: peerFlows });
           this.hopState.reached = Math.max(this.hopState.reached, currentHop + 1);
           const children = nextPeersOf(peerFlows);
@@ -200,8 +213,9 @@ class AddressMap {
 
     if (!signal.aborted) {
       this.hopState.running = false;
+      this.hopState.done = true;
       this.syncStopBtn();
-      this.paintCover();
+      this.apply();
     }
   }
 
@@ -234,6 +248,8 @@ class AddressMap {
       expanded: this.hopMap.size,
       wallets: this.hopState.wallets,
       flows: this.hopState.flows,
+      unread: this.hopState.unread,
+      partial: this.hopState.partial,
     };
     cover.textContent = coverText(this.flows, this.store.total, hopInfo) + (this.failure ? ` Update failed (${this.failure}), retrying.` : '');
     cover.dataset.resolved = this.flows.resolved;
@@ -402,14 +418,13 @@ function wireControls(view) {
     if (next === view.depth) return;
     view.depth = next;
     view.stopHops(false);
-    view.hopState.stopped = false;
+    Object.assign(view.hopState, { stopped: false, done: false });
     if (next === 1) {
       view.extraPeers = [];
       if (view.flows) view.apply();
-    } else if (view.flows?.complete) {
-      view.expandHops();
     } else if (view.flows) {
       view.apply();
+      view.maybeExpand();
     }
   };
   const schedule = (fn) => () => { clearTimeout(inputTimer); inputTimer = setTimeout(fn, INPUT_DEBOUNCE_MS); };
