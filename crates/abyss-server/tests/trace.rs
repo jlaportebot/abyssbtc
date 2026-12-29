@@ -105,16 +105,26 @@ async fn invalid_parameters_are_a_400_with_the_json_error_body() {
     let bad = [
         "/api/trace".to_owned(),
         "/api/trace?txid=zz".to_owned(),
-        trace_uri("&depth=0"),
-        trace_uri("&depth=9"),
-        trace_uri("&max_nodes=5001"),
         trace_uri("&dir=sideways"),
         trace_uri("&depth=abc"),
+        trace_uri("&depth=-1"),
+        trace_uri("&max_nodes=-1"),
     ];
     for uri in bad {
         let response = get(&app, &uri).await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{uri}");
         assert_eq!(error_code(response).await, ErrorCode::BadRequest, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn unlimited_and_large_depth_and_nodes_are_accepted() {
+    let app = router();
+    for extra in ["&depth=0&max_nodes=20", "&depth=12&max_nodes=10000"] {
+        let response = get(&app, &trace_uri(extra)).await;
+        assert_eq!(response.status(), StatusCode::OK, "{extra}");
+        let events = read_events(response).await;
+        assert_eq!(events.last().map(|(n, _)| n.as_str()), Some("done"));
     }
 }
 

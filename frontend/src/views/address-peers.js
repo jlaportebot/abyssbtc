@@ -18,13 +18,19 @@ const PLACEHOLDERS = {
 };
 
 /** What exactly the map covers, in one paragraph. */
-export function coverText(flows, total) {
+export function coverText(flows, total, hopInfo = null) {
   const unit = f.unitLabel();
   const n = f.int(flows.txs);
   const scope = !flows.scan.complete ? `the newest ${n} transactions; the history is still being read, so there may be more`
     : flows.txs >= total ? `all ${n} transactions` : `the newest ${n} of ${f.int(total)} transactions`;
   const progress = flows.complete ? '' : ` ${f.int(flows.resolved)} of ${f.int(flows.txs)} read so far.`;
-  return `Covers ${scope}.${progress} Received ${f.amount(flows.received)}, sent ${f.amount(flows.sent)}, fees ${f.amount(flows.fees)} ${unit}. `
+  let hopLine = '';
+  if (hopInfo && hopInfo.depth !== 1) {
+    const target = hopInfo.depth === 0 ? '∞' : f.int(hopInfo.depth);
+    const state = hopInfo.running ? ', expanding…' : hopInfo.stopped ? ', stopped early' : '';
+    hopLine = `Depth ${target} (hop ${f.int(hopInfo.reached)}${state}): ${f.int(hopInfo.expanded)} wallets expanded · ${f.int(hopInfo.wallets)} addresses · ${f.int(hopInfo.flows)} flows. `;
+  }
+  return `${hopLine}Covers ${scope}.${progress} Received ${f.amount(flows.received)}, sent ${f.amount(flows.sent)}, fees ${f.amount(flows.fees)} ${unit}. `
     + 'Amounts are net per transaction: change coming back counts in neither, so they can be smaller than the totals above.';
 }
 
@@ -81,23 +87,26 @@ function partners(flows, address) {
 }
 
 function peerDetail(flows, c) {
-  return html`<h3>Selected counterparty</h3><div class="peerhead">${labelChips(c.labels)}<div>${fullHash(c.address, addrHref(c.address))}</div></div>
+  const isDirect = !c.hop || c.hop === 1;
+  return html`<h3>${isDirect ? 'Selected counterparty' : `Selected wallet (hop ${f.int(c.hop)})`}</h3><div class="peerhead">${labelChips(c.labels || [])}<div>${fullHash(c.address, addrHref(c.address))}</div></div>
     ${kv([
-    [`Received from`, html`<span class="num">${f.amount(c.received_from)}</span>${share(c.received_from, flows.received)}`],
-    [`Sent to`, html`<span class="num">${f.amount(c.sent_to)}</span>${share(c.sent_to, flows.sent)}`],
+    ['Hop depth', c.hop > 1 ? f.int(c.hop) : null],
+    [`Received from`, html`<span class="num">${f.amount(c.received_from)}</span>${isDirect ? share(c.received_from, flows.received) : ''}`],
+    [`Sent to`, html`<span class="num">${f.amount(c.sent_to)}</span>${isDirect ? share(c.sent_to, flows.sent) : ''}`],
     ['Transactions', f.int(c.txs)],
     ['First', c.first_time ? f.absTime(c.first_time).slice(0, 16) : null],
     ['Last', c.last_time ? f.absTime(c.last_time).slice(0, 16) : null],
     ['Change', c.change ? 'Most of what was sent here looks like change.' : null],
-  ])}<p><a class="btn" id="m-open" href="${addrHref(c.address)}">Open this address</a></p>${partners(flows, c.address)}`;
+  ])}<p><a class="btn" id="m-open" href="${addrHref(c.address)}">Open this address</a></p>${isDirect ? partners(flows, c.address) : ''}`;
 }
 
-function detail(flows, view, selected) {
-  const peer = view.counterparties.find((c) => c.address === selected);
+function detail(flows, view, selected, extraPeers) {
+  const peer = view.counterparties.find((c) => c.address === selected)
+    || extraPeers?.find((c) => c.address === selected);
   if (peer) return peerDetail(flows, peer);
   if (PLACEHOLDERS[selected]) return html`<h3>Selected</h3><p>${PLACEHOLDERS[selected]}</p>`;
   return html`<p class="caption">Select a bubble or a row for details. Double click, or Enter, opens that address.</p>`;
 }
 
 /** The side panel: what the picture adds up to, then the selection. */
-export const sidePanel = (flows, view, rows, selected, dir) => html`${addsUp(flows, rows, dir)}<div id="m-detail">${detail(flows, view, selected)}</div>`;
+export const sidePanel = (flows, view, rows, selected, dir, extraPeers = null) => html`${addsUp(flows, rows, dir)}<div id="m-detail">${detail(flows, view, selected, extraPeers)}</div>`;

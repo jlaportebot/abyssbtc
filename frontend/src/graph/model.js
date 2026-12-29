@@ -132,18 +132,36 @@ export class GraphModel {
   }
 
   /**
-   * Side of every node seen from the focus node, or null when the graph has no direction to show
-   * (no focus, no links to it, or the caller grouped the nodes itself).
+   * Side of every node seen from the focus node (propagated transitively across payment hops),
+   * or null when the graph has no direction to show (no focus, no links to it, or grouped).
    */
   sides() {
     const focus = this.nodes.findIndex((n) => n.focus);
     if (focus < 0 || this.groups.size) return null;
-    const sides = new Array(this.nodes.length).fill(SIDE.none);
+    const n = this.nodes.length;
+    const outAdj = Array.from({ length: n }, () => []);
+    const inAdj = Array.from({ length: n }, () => []);
     for (const { from, to, cospend } of this.links) {
       if (cospend) continue;
-      if (from === focus) sides[to] |= SIDE.out;
-      if (to === focus) sides[from] |= SIDE.in;
+      outAdj[from].push(to);
+      inAdj[to].push(from);
     }
+    const sides = new Array(n).fill(SIDE.none);
+    const walk = (adj, bit) => {
+      const seen = new Uint8Array(n);
+      seen[focus] = 1;
+      const q = [focus];
+      for (let i = 0; i < q.length; i++) {
+        for (const next of adj[q[i]]) {
+          if (seen[next]) continue;
+          seen[next] = 1;
+          sides[next] |= bit;
+          q.push(next);
+        }
+      }
+    };
+    walk(outAdj, SIDE.out);
+    walk(inAdj, SIDE.in);
     if (!sides.some(Boolean)) return null;
     sides[focus] = SIDE.centre;
     return sides;

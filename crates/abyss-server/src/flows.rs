@@ -3,7 +3,7 @@
 use crate::error::ApiError;
 use crate::routes::{bounded, check_address, parse_query};
 use crate::state::{with_flow_labels, AppState};
-use abyss_core::api::{DEFAULT_FLOW_TOP, DEFAULT_FLOW_TXS, MAX_FLOW_TOP, MAX_FLOW_TXS};
+use abyss_core::api::{DEFAULT_FLOW_TOP, DEFAULT_FLOW_TXS, MAX_FLOW_TOP};
 use abyss_core::Explorer;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Uri};
@@ -28,7 +28,7 @@ pub(crate) async fn address_flows<E: Explorer>(
     let started = Instant::now();
     check_address(&addr)?;
     let query: FlowsQuery = parse_query(&uri)?;
-    let txs = bounded(query.txs, DEFAULT_FLOW_TXS, MAX_FLOW_TXS, "txs")?;
+    let txs = query.txs.unwrap_or(DEFAULT_FLOW_TXS);
     let top = bounded(query.top, DEFAULT_FLOW_TOP, MAX_FLOW_TOP, "top")?;
     let explorer = Arc::clone(&st.explorer);
     let labels = Arc::clone(&st.labels);

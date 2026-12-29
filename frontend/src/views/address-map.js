@@ -15,8 +15,25 @@ const POLL_MS = 1500;
 const RETRY_MS = 4000;
 const TOP = 60;
 const SATS_PER_BTC = 1e8;
+const HOP_CONCURRENCY = 3;
+const HOP_POLL_MAX = 3;
+const INPUT_DEBOUNCE_MS = 350;
 /** Below this width the bubbles carry their table row numbers instead of names. */
 const PHONE = '(max-width: 600px)';
+
+const sleep = (ms, signal) => new Promise((resolve) => {
+  if (signal?.aborted) return resolve();
+  const id = setTimeout(resolve, ms);
+  signal?.addEventListener('abort', () => { clearTimeout(id); resolve(); }, { once: true });
+});
+
+/** Parse non-negative int input where empty or `0` means unlimited (`0`). */
+const parseLimit = (raw, fallback) => {
+  const s = String(raw ?? '').trim();
+  if (s === '') return 0;
+  const n = Number.parseInt(s, 10);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
 
 /** Row numbers by amount moved, the same in the table and on a phone's bubbles. */
 const rowNumbers = (counterparties) => new Map([...counterparties]
@@ -24,11 +41,13 @@ const rowNumbers = (counterparties) => new Map([...counterparties]
   .map((c, i) => [c.address, i + 1]));
 
 const controls = () => html`
-  ${seg({ id: 'm-txs', label: 'Transactions covered', options: [['100', 'Newest 100'], ['200', 'Newest 200']], value: '100' })}
+  <label class="field">Txs <input id="m-txs" type="number" min="0" step="1" inputmode="numeric" placeholder="All" title="Transactions per wallet (0 or blank = all)" value="100"></label>
+  <label class="field">Depth <input id="m-depth" type="number" min="0" step="1" inputmode="numeric" placeholder="∞" title="Wallet hops to expand (1 = direct, 0 or blank = unlimited)" value="1"></label>
   ${seg({ id: 'm-dir', label: 'Direction', options: [['both', 'Both'], ['received', 'Received'], ['sent', 'Sent']], value: 'both' })}
   <label class="field">Min ${f.unitLabel()} <input id="m-min" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
   <label class="field check"><input id="m-change" type="checkbox"> Hide change</label>
   ${seg({ id: 'm-mode', label: 'Layout', options: [['bubble', 'Bubble'], ['flow', 'Flow'], ['organic', 'Organic']], value: 'bubble' })}
+  <button class="btn" type="button" id="m-stop" hidden>Stop</button>
   ${exportMenu([{ kind: 'png', label: 'Map PNG' }, { kind: 'csv', label: 'Counterparties CSV' }, { kind: 'json', label: 'Flows JSON' }])}`;
 
 export const render = () => html`
@@ -42,9 +61,13 @@ export const render = () => html`
 
 class AddressMap {
   constructor(box, store) {
-    Object.assign(this, { box, store, txs: 100, dir: 'both', min: 0, hideChange: false, mode: 'bubble' });
+    Object.assign(this, { box, store, txs: 100, depth: 1, dir: 'both', min: 0, hideChange: false, mode: 'bubble' });
     Object.assign(this, { flows: null, view: null, selected: null, map: null, loading: null, table: null, shownGraph: '', failure: '' });
+    this.hopMap = new Map();
+    this.extraPeers = [];
+    this.hopState = { running: false, stopped: false, reached: 1, wallets: 0, flows: 0 };
     this.ctrl = new AbortController();
+    this.hopCtrl = new AbortController();
     this.timer = 0;
   }
 
@@ -52,16 +75,37 @@ class AddressMap {
     return this.box.querySelector(selector);
   }
 
-  /** Stops the running poll and starts one for the current coverage. */
+  /** Stops the running poll and multi-hop walk and starts fresh for the current settings. */
   restart() {
     this.stop();
+    this.hopMap.clear();
+    this.extraPeers = [];
+    this.hopState = { running: false, stopped: false, reached: 1, wallets: 0, flows: 0 };
+    this.syncStopBtn();
     this.ctrl = new AbortController();
     this.poll();
   }
 
   stop() {
     this.ctrl.abort();
+    this.stopHops(false);
     clearTimeout(this.timer);
+  }
+
+  stopHops(markStopped = true) {
+    this.hopCtrl.abort();
+    this.hopCtrl = new AbortController();
+    if (this.hopState.running) {
+      this.hopState.running = false;
+      if (markStopped) this.hopState.stopped = true;
+      this.syncStopBtn();
+      if (this.flows) this.paintCover();
+    }
+  }
+
+  syncStopBtn() {
+    const btn = this.$('#m-stop');
+    if (btn) btn.hidden = !this.hopState.running;
   }
 
   async poll() {
@@ -69,11 +113,95 @@ class AddressMap {
     try {
       const flows = await api.get(`${addrUrl(this.store.address)}/flows?txs=${this.txs}&top=${TOP}`, { signal, force: true });
       this.flows = flows;
+      this.hopMap.set(this.store.address, { depth: 0, flows });
       this.failure = '';
       this.apply();
-      if (!flows.complete) this.timer = setTimeout(() => this.poll(), POLL_MS);
+      if (!flows.complete) {
+        this.timer = setTimeout(() => this.poll(), POLL_MS);
+      } else if (this.depth !== 1 && !this.hopState.running && !this.hopState.stopped) {
+        this.expandHops();
+      }
     } catch (e) {
       if (e.name !== 'AbortError' && !signal.aborted) this.fail(e);
+    }
+  }
+
+  /** Fetch one peer wallet's flows politely (polling up to a few times if still scanning). */
+  async fetchPeerFlows(address, signal) {
+    const url = `${addrUrl(address)}/flows?txs=${this.txs}&top=${TOP}`;
+    let last = null;
+    for (let attempt = 0; attempt < HOP_POLL_MAX; attempt++) {
+      if (signal.aborted) return last;
+      try {
+        last = await api.get(url, { signal, force: true });
+        if (last.complete) return last;
+      } catch (e) {
+        if (signal.aborted || e.name === 'AbortError') return last;
+        if (e.status === 429) {
+          await sleep(1500, signal);
+          continue;
+        }
+        return last;
+      }
+      await sleep(POLL_MS, signal);
+    }
+    return last;
+  }
+
+  /** Breadth-first expansion across counterparties to `this.depth` (`0` = unlimited). */
+  async expandHops() {
+    if (!this.flows || this.depth === 1) return;
+    this.stopHops(false);
+    const { signal } = this.hopCtrl;
+    this.hopState = { running: true, stopped: false, reached: 1, wallets: this.hopMap.size, flows: 0 };
+    this.syncStopBtn();
+    this.paintCover();
+
+    const visited = new Set([this.store.address]);
+    const nextPeersOf = (flows) => {
+      const filtered = filterFlows(flows, { dir: this.dir, min: this.min, hideChange: this.hideChange });
+      return filtered.counterparties
+        .filter((c) => c.address && c.address !== flows.address && !visited.has(c.address))
+        .sort((a, b) => (b.received_from + b.sent_to) - (a.received_from + a.sent_to))
+        .map((c) => c.address);
+    };
+
+    let frontier = nextPeersOf(this.flows);
+    for (const a of frontier) visited.add(a);
+
+    let currentHop = 1;
+    while (!signal.aborted && frontier.length && (this.depth === 0 || currentHop < this.depth)) {
+      const nextFrontier = [];
+      let cursor = 0;
+      const worker = async () => {
+        while (!signal.aborted) {
+          const i = cursor++;
+          if (i >= frontier.length) return;
+          const addr = frontier[i];
+          const peerFlows = await this.fetchPeerFlows(addr, signal);
+          if (signal.aborted || !peerFlows) continue;
+          this.hopMap.set(addr, { depth: currentHop, flows: peerFlows });
+          this.hopState.reached = Math.max(this.hopState.reached, currentHop + 1);
+          const children = nextPeersOf(peerFlows);
+          for (const ch of children) {
+            if (!visited.has(ch)) {
+              visited.add(ch);
+              nextFrontier.push(ch);
+            }
+          }
+          this.apply();
+        }
+      };
+      const workers = Array.from({ length: Math.min(HOP_CONCURRENCY, frontier.length) }, worker);
+      await Promise.all(workers);
+      frontier = nextFrontier;
+      currentHop++;
+    }
+
+    if (!signal.aborted) {
+      this.hopState.running = false;
+      this.syncStopBtn();
+      this.paintCover();
     }
   }
 
@@ -96,15 +224,28 @@ class AddressMap {
     layer.hidden = !content;
   }
 
-  apply() {
-    this.view = filterFlows(this.flows, { dir: this.dir, min: this.min, hideChange: this.hideChange });
+  paintCover() {
     const cover = this.$('#m-cover');
-    cover.textContent = coverText(this.flows, this.store.total) + (this.failure ? ` Update failed (${this.failure}), retrying.` : '');
+    const hopInfo = this.depth === 1 ? null : {
+      depth: this.depth,
+      running: this.hopState.running,
+      stopped: this.hopState.stopped,
+      reached: this.hopState.reached,
+      expanded: this.hopMap.size,
+      wallets: this.hopState.wallets,
+      flows: this.hopState.flows,
+    };
+    cover.textContent = coverText(this.flows, this.store.total, hopInfo) + (this.failure ? ` Update failed (${this.failure}), retrying.` : '');
     cover.dataset.resolved = this.flows.resolved;
     cover.dataset.complete = this.flows.complete;
-    this.paintSide();
+  }
+
+  apply() {
+    this.view = filterFlows(this.flows, { dir: this.dir, min: this.min, hideChange: this.hideChange });
     this.paintTable();
     this.paintMap();
+    this.paintCover();
+    this.paintSide();
   }
 
   paintMap() {
@@ -121,9 +262,10 @@ class AddressMap {
 
   async create() {
     try {
-      const [{ createBubbleMap }, { flowsToGraph }] = await Promise.all([import('../graph/bubblemap.js'), import('../graph/flows.js')]);
+      const [{ createBubbleMap }, { flowsToGraph, multiHopFlowsToGraph }] = await Promise.all([import('../graph/bubblemap.js'), import('../graph/flows.js')]);
       if (this.destroyed) return;
       this.toGraph = flowsToGraph;
+      this.toMultiGraph = multiHopFlowsToGraph;
       const graph = this.graph();
       this.shownGraph = JSON.stringify(graph);
       this.map = createBubbleMap(this.$('#m-map'), {
@@ -132,6 +274,8 @@ class AddressMap {
         onHover: (node) => this.markRow('hot', node?.id),
       });
       this.$('#m-map').__map = this.map;
+      this.paintCover();
+      this.paintSide();
     } catch (e) {
       this.loading = null;
       this.over(errorState({ error: e, height: 420 }));
@@ -139,7 +283,21 @@ class AddressMap {
   }
 
   graph() {
-    return this.toGraph(this.view, matchMedia(PHONE).matches ? this.numbers : null);
+    const nums = matchMedia(PHONE).matches ? this.numbers : null;
+    if (this.depth === 1 || this.hopMap.size <= 1) {
+      this.extraPeers = [];
+      const g = this.toGraph(this.view, nums);
+      this.hopState.wallets = g.nodes.filter((n) => !n.quiet).length;
+      this.hopState.flows = g.links.filter((l) => !l.cospend).length;
+      return g;
+    }
+    const g = this.toMultiGraph(this.store.address, this.hopMap, {
+      dir: this.dir, min: this.min, hideChange: this.hideChange, numbers: nums,
+    });
+    this.extraPeers = g.peers;
+    this.hopState.wallets = g.nodes.filter((n) => !n.quiet).length;
+    this.hopState.flows = g.links.filter((l) => !l.cospend).length;
+    return { nodes: g.nodes, links: g.links };
   }
 
   /** Updates the picture in place, so that what the reader looks at stays where it is. */
@@ -164,7 +322,7 @@ class AddressMap {
   }
 
   paintSide() {
-    this.$('#m-side').innerHTML = sidePanel(this.flows, this.view, reconcile(this.flows, this.view), this.selected, this.dir).s;
+    this.$('#m-side').innerHTML = sidePanel(this.flows, this.view, reconcile(this.flows, this.view), this.selected, this.dir, this.extraPeers).s;
   }
 
   paintTable() {
@@ -199,7 +357,9 @@ class AddressMap {
       png: () => this.map?.exportPng(`${name}.png`),
       csv: () => this.view && download(`${name}.csv`, counterpartiesCsv(this.shownRows()), 'text/csv'),
       json: () => this.flows && download(`${name}.json`, JSON.stringify({
-        filters: { direction: this.dir, min_sats: this.min, hide_change: this.hideChange }, flows: this.flows,
+        filters: { txs: this.txs, depth: this.depth, direction: this.dir, min_sats: this.min, hide_change: this.hideChange },
+        flows: this.flows,
+        ...(this.depth !== 1 ? { hops: Object.fromEntries([...this.hopMap.entries()].map(([a, e]) => [a, { depth: e.depth, flows: e.flows }])) } : {}),
       }, null, 2), 'application/json'),
     };
   }
@@ -220,9 +380,49 @@ const minSats = (text) => {
 };
 
 function wireControls(view) {
-  const change = (patch) => { Object.assign(view, patch); if (view.flows) view.apply(); };
+  const change = (patch) => {
+    const dirChanged = patch.dir !== undefined && patch.dir !== view.dir;
+    Object.assign(view, patch);
+    if (!view.flows) return;
+    view.apply();
+    if (dirChanged && view.depth !== 1) {
+      view.hopMap = new Map([[view.store.address, { depth: 0, flows: view.flows }]]);
+      view.expandHops();
+    }
+  };
+  let inputTimer = 0;
+  const applyTxs = () => {
+    const next = parseLimit(view.$('#m-txs').value, view.txs);
+    if (next === view.txs) return;
+    view.txs = next;
+    view.restart();
+  };
+  const applyDepth = () => {
+    const next = parseLimit(view.$('#m-depth').value, view.depth);
+    if (next === view.depth) return;
+    view.depth = next;
+    view.stopHops(false);
+    view.hopState.stopped = false;
+    if (next === 1) {
+      view.extraPeers = [];
+      if (view.flows) view.apply();
+    } else if (view.flows?.complete) {
+      view.expandHops();
+    } else if (view.flows) {
+      view.apply();
+    }
+  };
+  const schedule = (fn) => () => { clearTimeout(inputTimer); inputTimer = setTimeout(fn, INPUT_DEBOUNCE_MS); };
+  const txsEl = view.$('#m-txs');
+  const depthEl = view.$('#m-depth');
+  txsEl.addEventListener('input', schedule(applyTxs));
+  txsEl.addEventListener('change', () => { clearTimeout(inputTimer); applyTxs(); });
+  depthEl.addEventListener('input', schedule(applyDepth));
+  depthEl.addEventListener('change', () => { clearTimeout(inputTimer); applyDepth(); });
+  view.$('#m-stop').addEventListener('click', () => view.stopHops(true));
+
   const offs = [
-    mountSeg(view.$('#m-txs'), (v) => { view.txs = Number(v); view.restart(); }),
+    () => clearTimeout(inputTimer),
     mountSeg(view.$('#m-dir'), (dir) => change({ dir })),
     mountSeg(view.$('#m-mode'), (mode) => { view.mode = mode; view.map?.setMode(mode); }),
     mountExport(view.$('.mapcard'), view.exportAll()),

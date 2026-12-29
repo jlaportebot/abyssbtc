@@ -14,7 +14,7 @@ use std::time::Duration;
 
 const FUND: u64 = 1_000_000;
 
-fn params(root: Txid, direction: Direction, depth: u8) -> TraceParams {
+fn params(root: Txid, direction: Direction, depth: u32) -> TraceParams {
     let mut p = TraceParams::new(root);
     p.direction = direction;
     p.depth = depth;
@@ -652,14 +652,7 @@ async fn invalid_params_are_bad_requests_and_make_no_source_calls() {
     let mut c = Chain::new();
     let root = c.coinbase(&[out(1, "a")]);
     let source = Arc::new(c.source());
-    let tweaks: [fn(&mut TraceParams); 6] = [
-        |p| p.depth = 0,
-        |p| p.depth = 9,
-        |p| p.max_nodes = 0,
-        |p| p.max_nodes = 5_001,
-        |p| p.concurrency = 0,
-        |p| p.concurrency = 65,
-    ];
+    let tweaks: [fn(&mut TraceParams); 2] = [|p| p.concurrency = 0, |p| p.concurrency = 65];
     for tweak in tweaks {
         let mut p = TraceParams::new(root);
         tweak(&mut p);
@@ -682,8 +675,28 @@ fn defaults_and_bounds_match_the_contract() {
     assert_eq!((p.concurrency, p.time_budget), (4, Duration::from_secs(60)));
     assert!(p.validate().is_ok());
     let mut edge = p.clone();
-    (edge.depth, edge.max_nodes, edge.concurrency) = (8, 5_000, 64);
+    (edge.depth, edge.max_nodes, edge.concurrency) = (0, 0, 64);
     assert!(edge.validate().is_ok());
+    (edge.depth, edge.max_nodes) = (25, 50_000);
+    assert!(edge.validate().is_ok());
+}
+
+#[tokio::test]
+async fn unlimited_depth_and_nodes_walk_entire_chain() {
+    let mut c = Chain::new();
+    let cb = c.coinbase(&[out(FUND, "a0")]);
+    let mut prev = cb;
+    for i in 1..=12 {
+        prev = c.spend(&[(prev, 0)], &[out(FUND - i * 1_000, &format!("a{i}"))]);
+    }
+    let mut p = TraceParams::new(cb);
+    p.direction = Direction::Forward;
+    p.depth = 0;
+    p.max_nodes = 0;
+    let (_, t) = run(c.source(), p).await;
+    assert!(t.done);
+    assert!(t.find_tx(prev).is_some(), "reaches hop 12 with depth=0");
+    assert_eq!(t.progress.last().map(|pr| pr.truncated), Some(false));
 }
 
 #[tokio::test]

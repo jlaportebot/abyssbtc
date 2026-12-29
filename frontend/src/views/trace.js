@@ -5,7 +5,6 @@ import { download } from '../lib/export.js';
 import { int, unitLabel } from '../lib/fmt.js';
 
 const DEFAULTS = { dir: 'both', depth: 3, max: 500, min: 0, color: 0, layout: 'flow' };
-const MAX_NODES_CAP = 5000;
 const SATS_PER_BTC = 1e8;
 const LAYOUTS = [['flow', 'Flow'], ['organic', 'Organic'], ['bubble', 'Bubble']];
 const COLOR_MODES = [['Kind / flags', 0], ['Taint', 1], ['Cluster', 2]];
@@ -17,13 +16,21 @@ const clampInt = (v, lo, hi, dflt) => {
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
 };
 
+/** Non-negative integer where `0` or blank means unlimited; `null` (absent) uses `dflt`. */
+const nonNegInt = (v, dflt) => {
+  if (v == null) return dflt;
+  if (String(v).trim() === '') return 0;
+  const n = Number.parseInt(v, 10);
+  return Number.isFinite(n) && n >= 0 ? n : dflt;
+};
+
 function readParams(query) {
   const dir = query.get('dir');
   const layout = query.get('layout');
   return {
     dir: ['forward', 'backward', 'both'].includes(dir) ? dir : DEFAULTS.dir,
-    depth: clampInt(query.get('depth'), 1, 8, DEFAULTS.depth),
-    max: clampInt(query.get('max'), 1, MAX_NODES_CAP, DEFAULTS.max),
+    depth: nonNegInt(query.get('depth'), DEFAULTS.depth),
+    max: nonNegInt(query.get('max'), DEFAULTS.max),
     min: Math.max(0, Number.parseFloat(query.get('min')) || DEFAULTS.min),
     color: clampInt(query.get('color'), 0, 2, DEFAULTS.color),
     layout: LAYOUTS.some(([k]) => k === layout) ? layout : DEFAULTS.layout,
@@ -45,8 +52,8 @@ const opt = (value, label, cur) => html`<option value="${value}" ${String(cur) =
 
 const controls = (p) => html`<details class="tr-filters"${matchMedia('(max-width: 760px)').matches ? '' : raw(' open')}><summary class="btn tr-filters-sum">Filters</summary><form id="g-form" class="gform panel" autocomplete="off">
   <label>Direction <select name="dir">${['forward', 'backward', 'both'].map((d) => opt(d, d, p.dir))}</select></label>
-  <label>Depth <input name="depth" type="number" min="1" max="8" value="${p.depth}"></label>
-  <label>Max nodes <input name="max" type="number" min="1" max="${MAX_NODES_CAP}" value="${p.max}"></label>
+  <label>Depth <input name="depth" type="number" min="0" placeholder="∞" title="Hops from root (0 or blank = unlimited)" value="${p.depth || ''}"></label>
+  <label>Max nodes <input name="max" type="number" min="0" placeholder="∞" title="Node limit (0 or blank = unlimited)" value="${p.max || ''}"></label>
   <label>Min value (${unitLabel()}) <input name="min" type="number" min="0" step="any" value="${shownMin(p.min)}"></label>
   <label>Colour <select name="color">${COLOR_MODES.map(([l, v]) => opt(v, l, p.color))}</select></label>
   <button class="btn" type="submit">Trace</button>
@@ -55,6 +62,7 @@ const controls = (p) => html`<details class="tr-filters"${matchMedia('(max-width
 const toolbar = (p) => html`<div class="gbar-top">
   <div class="seg" role="group" aria-label="Layout">${LAYOUTS.map(([k, l]) => html`<button type="button" data-layout="${k}" aria-pressed="${k === p.layout ? 'true' : 'false'}">${l}</button>`)}</div>
   <div class="gactions">
+    <button class="btn" type="button" id="g-stop" hidden>Stop</button>
     <button class="btn" type="button" id="g-full">Fullscreen</button>
   </div>
 </div>`;
@@ -113,13 +121,13 @@ function wireForm(root, session, begin) {
   form.color.addEventListener('change', () => session.setColor(Number(form.color.value)));
 }
 
-/** The notice's button traces again: with twice as many nodes, or as before. */
+/** The notice's button traces again: with twice as many nodes, unlimited, or as before. */
 function wireLimit(root, session, begin) {
   root.querySelector('#g-limit').addEventListener('click', (ev) => {
     const b = ev.target.closest('button[data-max], button[data-again]');
     if (!b) return;
-    const max = Number(b.dataset.max) || session.params.max;
-    root.querySelector('#g-form').max.value = max;
+    const max = b.dataset.max !== undefined ? Number(b.dataset.max) : session.params.max;
+    root.querySelector('#g-form').max.value = max || '';
     const p = { ...session.params, max };
     saveParams(p);
     begin(p);
@@ -129,11 +137,13 @@ function wireLimit(root, session, begin) {
 function wireToolbar(root, session) {
   const stage = root.querySelector('#g-stage');
   const full = root.querySelector('#g-full');
+  const stop = root.querySelector('#g-stop');
   full.hidden = !stage.requestFullscreen;
   full.addEventListener('click', () => {
     const request = document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen();
     request.catch((e) => console.warn('fullscreen unavailable', e));
   });
+  stop.addEventListener('click', () => session.stop());
   stage.addEventListener('click', (ev) => {
     const layout = ev.target.closest('[data-layout]');
     if (layout) session.setLayout(layout.dataset.layout);
@@ -225,6 +235,17 @@ class TraceSession {
     es.addEventListener('error', () => { if (this.state === 'tracing') this.finish('cut'); });
   }
 
+  stop() {
+    if (this.state !== 'tracing') return;
+    this.state = 'done';
+    this.stream?.close();
+    this.paintPartial('stopped early; totals are partial', html`<button class="btn" type="button" data-again>Run again</button>`);
+    this.paintStatus();
+    this.paintLegend();
+    this.paintSide();
+    this.map?.follow();
+  }
+
   finish(state) {
     this.state = state;
     this.stream.close();
@@ -248,9 +269,12 @@ class TraceSession {
   paintLimit() {
     const { max } = this.params;
     const { truncated, frontier } = this.counts;
-    if (!truncated && !(this.map.model.nodes.length >= max && frontier > 0)) return;
-    const next = Math.min(MAX_NODES_CAP, max * 2);
-    this.paintPartial(limitText(max), next > max ? html`<button class="btn" type="button" data-max="${next}">Raise to ${int(next)}</button>` : '');
+    if (!max || (!truncated && !(this.map.model.nodes.length >= max && frontier > 0))) return;
+    const next = max * 2;
+    this.paintPartial(
+      limitText(max),
+      html`<button class="btn" type="button" data-max="${next}">Raise to ${int(next)}</button> <button class="btn" type="button" data-max="0">Unlimited</button>`,
+    );
   }
 
   /** Says at the graph why its totals are partial ('' = they are not), with what can be done. */
@@ -283,8 +307,12 @@ class TraceSession {
     const label = { tracing: 'tracing…', done: ended, cut: 'partial' }[this.state];
     const fps = this.fps ? ` · ${this.fps} fps` : '';
     this.statText.textContent = `${count(c.nodes, 'node')} · ${count(c.edges, 'edge')} · ${int(c.frontier || 0)} not followed further · ${label}${fps}`;
-    const frac = this.state === 'tracing' ? Math.min(1, c.nodes / (this.params.max || 1)) : 1;
+    const frac = this.state === 'tracing'
+      ? (this.params.max > 0 ? Math.min(1, c.nodes / this.params.max) : c.nodes / (c.nodes + 250))
+      : 1;
     this.barFill.style.width = `${(frac * 100).toFixed(0)}%`;
+    const stop = this.root.querySelector('#g-stop');
+    if (stop) stop.hidden = this.state !== 'tracing';
     this.el.dataset.state = this.state;
     this.el.dataset.nodes = String(c.nodes);
     this.el.parentElement.classList.toggle('busy', this.state === 'tracing');

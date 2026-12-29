@@ -137,8 +137,9 @@ def _listing(acc, top):
 
 
 def flows(addr, txs=100, top=60, resolved=None):
-    """AddressFlows over the newest `txs` transactions, `resolved` of them analysed."""
-    rows = _ledger(addr)[:txs]
+    """AddressFlows over the newest `txs` transactions (`0` = all), `resolved` of them analysed."""
+    ledger = _ledger(addr)
+    rows = ledger if txs == 0 else ledger[:txs]
     total = len(rows)
     if resolved is None:
         polls = _progress(("flows", addr, txs, top))

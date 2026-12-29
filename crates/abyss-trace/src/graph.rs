@@ -31,7 +31,7 @@ pub(crate) struct Reach {
 /// A graph node plus the private state the wire type has no room for.
 pub(crate) struct NodeData {
     pub node: GraphNode,
-    pub depth: u8,
+    pub depth: u32,
     pub origin: Origin,
     /// Set once the transaction was fetched.
     pub detail: Option<Arc<TxDetail>>,
@@ -48,7 +48,9 @@ impl NodeData {
 /// Limits the graph enforces on itself.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct GraphLimits {
-    pub max_depth: u8,
+    /// `0` = unlimited depth.
+    pub max_depth: u32,
+    /// `0` = unlimited nodes.
     pub max_nodes: usize,
     pub min_value: u64,
 }
@@ -71,7 +73,11 @@ pub(crate) struct Graph {
 
 impl Graph {
     pub fn new(root: &Arc<TxDetail>, limits: GraphLimits) -> Self {
-        let capacity = limits.max_nodes.min(1 << 14);
+        let capacity = if limits.max_nodes == 0 {
+            1024
+        } else {
+            limits.max_nodes.min(1 << 14)
+        };
         let mut graph = Self {
             nodes: Vec::with_capacity(capacity),
             edges: Vec::with_capacity(capacity * 2),
@@ -92,7 +98,7 @@ impl Graph {
 
     /// No room for another node.
     pub fn is_full(&self) -> bool {
-        self.nodes.len() >= self.limits.max_nodes
+        self.limits.max_nodes != 0 && self.nodes.len() >= self.limits.max_nodes
     }
 
     /// Items waiting to be sent.
@@ -172,7 +178,7 @@ impl Graph {
         }
     }
 
-    fn insert_tx(&mut self, txid: Txid, depth: u8, origin: Origin, height: Option<u32>) -> u32 {
+    fn insert_tx(&mut self, txid: Txid, depth: u32, origin: Origin, height: Option<u32>) -> u32 {
         let id = self.nodes.len() as u32;
         let node = GraphNode {
             id,
@@ -189,13 +195,13 @@ impl Graph {
         self.push_node(node, depth, origin);
         self.tx_index.insert(txid, id);
         self.frontier += 1;
-        if depth < self.limits.max_depth {
+        if self.limits.max_depth == 0 || depth < self.limits.max_depth {
             self.discovered.push(id);
         }
         id
     }
 
-    fn push_node(&mut self, node: GraphNode, depth: u8, origin: Origin) {
+    fn push_node(&mut self, node: GraphNode, depth: u32, origin: Origin) {
         let id = node.id;
         self.nodes.push(NodeData {
             node,
@@ -212,7 +218,7 @@ impl Graph {
     fn tx_node(
         &mut self,
         txid: Txid,
-        depth: u8,
+        depth: u32,
         origin: Origin,
         height: Option<u32>,
     ) -> Option<u32> {
@@ -230,7 +236,7 @@ impl Graph {
         room
     }
 
-    fn utxo_node(&mut self, output: &TxOutput, is_change: bool, depth: u8) -> Option<u32> {
+    fn utxo_node(&mut self, output: &TxOutput, is_change: bool, depth: u32) -> Option<u32> {
         if !self.has_room() {
             return None;
         }
@@ -310,7 +316,7 @@ impl Graph {
             return;
         };
         let change = self.nodes[id as usize].change_vout;
-        let depth = self.nodes[id as usize].depth + 1;
+        let depth = self.nodes[id as usize].depth.saturating_add(1);
         for output in &detail.outputs {
             if output.value < self.limits.min_value || output.script_type == ScriptType::OpReturn {
                 continue;
@@ -327,7 +333,7 @@ impl Graph {
     fn follow_output(
         &mut self,
         id: u32,
-        depth: u8,
+        depth: u32,
         detail: &TxDetail,
         output: &TxOutput,
         spend: Option<&Outspend>,
@@ -363,7 +369,7 @@ impl Graph {
         let Some(detail) = self.nodes[id as usize].detail.clone() else {
             return;
         };
-        let depth = self.nodes[id as usize].depth + 1;
+        let depth = self.nodes[id as usize].depth.saturating_add(1);
         for input in &detail.inputs {
             let (Some(prev), Some(vout), Some(value)) = (input.txid, input.vout, input.value)
             else {

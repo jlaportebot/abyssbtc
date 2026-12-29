@@ -660,8 +660,9 @@ def _trace_node(i, txid, kind, depth, value, flags, taint, cluster):
 def trace_graph(txid, max_nodes=300, depth=4, direction="both"):
     """Returns (nodes, edges, truncated) for the synthetic trace of `txid` (same input -> same
     graph); truncated: the node limit left something out."""
-    max_nodes = max(1, min(int(max_nodes), TRACE_MAX_NODES))
-    cap = max(int(depth), TRACE_MIN_DEPTH_CAP)
+    unlimited_nodes = int(max_nodes) == 0
+    max_nodes = 500 if unlimited_nodes else max(1, min(int(max_nodes), 20_000))
+    cap = TRACE_MIN_DEPTH_CAP if int(depth) == 0 else max(int(depth), TRACE_MIN_DEPTH_CAP)
     r = rng("trace", txid.lower())
     nodes = [_trace_node(0, txid.lower(), "tx", 0, tx_detail(txid.lower())["value_out"], ["source"], 1.0, 0)]
     edges, queue, depths = [], [0], {0: 0}

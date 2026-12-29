@@ -1152,12 +1152,12 @@ pub struct BalancesAt {
 
 /// Default `txs` of `GET /api/address/:addr/flows`.
 pub const DEFAULT_FLOW_TXS: u32 = 100;
-/// Most transactions one flow analysis may cover.
-pub const MAX_FLOW_TXS: u32 = 200;
+/// Most transactions one flow analysis may cover (`0` means all transactions).
+pub const MAX_FLOW_TXS: u32 = u32::MAX;
 /// Default `top` of `GET /api/address/:addr/flows`.
 pub const DEFAULT_FLOW_TOP: u32 = 60;
 /// Most counterparties one flow answer may list.
-pub const MAX_FLOW_TOP: u32 = 200;
+pub const MAX_FLOW_TOP: u32 = 1000;
 /// Most links one flow answer may carry.
 pub const MAX_FLOW_LINKS: usize = 400;
 

@@ -194,6 +194,25 @@ def phone(browser, base):
     page.close()
 
 
+def unlimited_controls(browser, base):
+    """Depth and Max nodes accept arbitrary sizes and blank/0 for unlimited."""
+    page = open_trace(browser, base, (1440, 900))
+    check(page.get_attribute("#g-form input[name=depth]", "max") is None, "depth still capped")
+    check(page.get_attribute("#g-form input[name=max]", "max") is None, "max nodes still capped")
+    page.fill("#g-form input[name=depth]", "12")
+    page.fill("#g-form input[name=max]", "8000")
+    page.click("#g-form button[type=submit]")
+    page.wait_for_selector("#graph[data-state=done]", timeout=WAIT)
+    check("depth=12" in page.url and "max=8000" in page.url, f"url missing large limits: {page.url}")
+    page.fill("#g-form input[name=depth]", "")
+    page.fill("#g-form input[name=max]", "")
+    page.click("#g-form button[type=submit]")
+    page.wait_for_selector("#graph[data-state=done]", timeout=WAIT)
+    check("depth=0" in page.url and "max=0" in page.url, f"url missing unlimited 0: {page.url}")
+    check(not page.errors, f"unlimited errors: {page.errors[:3]}")
+    page.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8787")
@@ -201,7 +220,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path="/usr/bin/chromium", args=ARGS)
         try:
-            for step in (figures, follows, stays_put, drawn_in_every_mode, phone):
+            for step in (figures, unlimited_controls, follows, stays_put, drawn_in_every_mode, phone):
                 before = len(failures)
                 step(browser, base)
                 print(f"{step.__name__}: {failures[before:] or 'ok'}", flush=True)

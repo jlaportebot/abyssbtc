@@ -153,7 +153,12 @@ pub(crate) fn demo_flows(address: &str, txs: u32, top: u32) -> Result<AddressFlo
     let script = script_of(address).map_err(|e| ExplorerError::BadRequest(e.to_string()))?;
     let me = address_of(script.as_bytes())
         .ok_or_else(|| ExplorerError::BadRequest("the script has no address".into()))?;
-    let flows: Vec<Option<TxFlow>> = (0..DEMO_HISTORY.min(txs))
+    let limit = if txs == 0 {
+        DEMO_HISTORY
+    } else {
+        DEMO_HISTORY.min(txs)
+    };
+    let flows: Vec<Option<TxFlow>> = (0..limit)
         .map(|i| allocate(&me, &demo_tx(&me, i)))
         .collect();
     let rows: Vec<FlowRow<'_>> = (0..)

@@ -59,7 +59,7 @@ async fn pass_on(mut events: mpsc::Receiver<TraceEvent>, passed: mpsc::Sender<Tr
 struct TraceQuery {
     txid: Option<String>,
     dir: Option<Direction>,
-    depth: Option<u8>,
+    depth: Option<u32>,
     max_nodes: Option<u32>,
     min_value: Option<u64>,
 }
@@ -76,6 +76,10 @@ impl TraceQuery {
         params.depth = self.depth.unwrap_or(params.depth);
         params.max_nodes = self.max_nodes.unwrap_or(params.max_nodes);
         params.min_value = self.min_value.unwrap_or(params.min_value);
+        if params.depth == 0 || params.max_nodes == 0 || params.depth > 8 || params.max_nodes > 5000
+        {
+            params.time_budget = Duration::from_secs(4 * 60);
+        }
         params.validate()?;
         Ok(params)
     }

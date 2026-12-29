@@ -179,8 +179,8 @@ def entity_route(addr, name, q):
     """The address page's routes (mock/entity.py)."""
     if name == "flows":
         txs, top = qint(q, "txs", 100), qint(q, "top", 60)
-        if not (1 <= txs <= 200 and 1 <= top <= 200):
-            raise ApiError(400, "bad_request", "txs and top must be 1..200")
+        if not (txs >= 0 and 1 <= top <= 1000):
+            raise ApiError(400, "bad_request", "txs must be >= 0 and top 1..1000")
         return fx_entity.flows(addr, txs, top)
     if name == "balance":
         height, when = qint(q, "height", None) if "height" in q else None, qint(q, "time", None) if "time" in q else None
@@ -578,8 +578,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "bad_request", "invalid dir")
             depth = qint(q, "depth", 3)
             max_nodes = qint(q, "max_nodes", 300)
-            if not 1 <= depth <= 8 or not 1 <= max_nodes <= fx.TRACE_MAX_NODES:
-                raise ApiError(400, "bad_request", "depth must be 1..8 and max_nodes 1..5000")
+            if depth < 0 or max_nodes < 0:
+                raise ApiError(400, "bad_request", "depth and max_nodes must be >= 0")
         except ApiError as e:
             return self.send(e.status, json.dumps({"error": {"code": e.code, "message": e.message}}).encode(), "application/json")
         nodes, edges, truncated = fx.trace_graph(txid, max_nodes, depth, direction)

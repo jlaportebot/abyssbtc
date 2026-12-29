@@ -4,6 +4,7 @@
 import { exact, int } from '../lib/fmt.js';
 import { addrHref } from '../lib/ui.js';
 import { unitShort } from '../lib/mapside.js';
+import { filterFlows } from '../lib/flowview.js';
 
 /** Label categories that get a warning mark. */
 const RISKY = ['sanctioned', 'scam', 'darknet'];
@@ -99,5 +100,111 @@ export function flowsToGraph(flows, numbers) {
       ...extra.flatMap((p) => payments(focus, p.id, p.received, p.sent, false)),
       ...sharedLinks(shared),
     ],
+  };
+}
+
+/** Multi-hop wallet graph built from `hopMap` (`Map<address, { depth, flows }>`). Applies
+ *  direction/min/hideChange filters at every hop, deduplicates directed payment edges across
+ *  overlapping wallet views, and returns `{ nodes, links, peers }`. */
+export function multiHopFlowsToGraph(rootAddress, hopMap, { dir = 'both', min = 0, hideChange = false, numbers } = {}) {
+  const rootEntry = hopMap.get(rootAddress);
+  if (!rootEntry) return { nodes: [], links: [], peers: [] };
+  const rootView = filterFlows(rootEntry.flows, { dir, min, hideChange });
+  const rootPeers = rootView.counterparties.filter((c) => c.address !== rootAddress);
+  const shared = sharedGroups(rootPeers);
+
+  const peerByAddr = new Map();
+  const edgeByKey = new Map();
+
+  const touchPeer = (c, hop) => {
+    const existing = peerByAddr.get(c.address);
+    if (!existing) {
+      peerByAddr.set(c.address, {
+        ...c,
+        hop,
+        labels: c.labels || [],
+        expanded: hopMap.has(c.address),
+      });
+      return;
+    }
+    if (hop < existing.hop) existing.hop = hop;
+    if (!existing.labels.length && c.labels?.length) existing.labels = c.labels;
+    if (hop === 1) {
+      existing.received_from = c.received_from;
+      existing.sent_to = c.sent_to;
+      existing.txs = c.txs;
+      existing.group = c.group;
+      existing.change = c.change;
+    } else if (existing.hop > 1) {
+      existing.received_from = Math.max(existing.received_from, c.received_from);
+      existing.sent_to = Math.max(existing.sent_to, c.sent_to);
+      existing.txs = Math.max(existing.txs, c.txs);
+    }
+    existing.first_time = existing.first_time && c.first_time ? Math.min(existing.first_time, c.first_time) : (existing.first_time || c.first_time);
+    existing.last_time = Math.max(existing.last_time || 0, c.last_time || 0) || null;
+    existing.expanded = hopMap.has(c.address);
+  };
+
+  const addEdge = (source, target, value, change) => {
+    if (!value || source === target) return;
+    const key = `${source}>${target}`;
+    const prev = edgeByKey.get(key);
+    if (!prev || value > prev.value) edgeByKey.set(key, { source, target, value, change: Boolean(change) });
+  };
+
+  // Process hops in ascending depth order so hop-1 root counterparty figures stay authoritative.
+  const entries = [...hopMap.entries()].sort((a, b) => a[1].depth - b[1].depth);
+  for (const [addr, { depth, flows }] of entries) {
+    const view = addr === rootAddress ? rootView : filterFlows(flows, { dir, min, hideChange });
+    for (const c of view.counterparties) {
+      if (c.address === addr) continue;
+      if (c.address !== rootAddress) touchPeer(c, depth + 1);
+      if (c.received_from > 0) addEdge(c.address, addr, c.received_from, false);
+      if (c.sent_to > 0) addEdge(addr, c.address, c.sent_to, c.change);
+    }
+  }
+
+  // Compute total volume flowing through each non-root wallet across all discovered edges.
+  const volume = new Map();
+  for (const l of edgeByKey.values()) {
+    volume.set(l.source, (volume.get(l.source) || 0) + l.value);
+    volume.set(l.target, (volume.get(l.target) || 0) + l.value);
+  }
+
+  const peers = [...peerByAddr.values()];
+  const peerNodes = peers.map((c) => {
+    const flowVol = volume.get(c.address) || (c.received_from + c.sent_to);
+    const risk = c.labels.find((l) => RISKY.includes(l.category));
+    const num = c.hop === 1 ? numbers?.get(c.address) : undefined;
+    const hopNote = c.hop > 1 ? `hop ${c.hop} · ` : '';
+    return {
+      id: c.address,
+      address: c.address,
+      label: num ? String(num) : c.labels[0]?.name || c.address,
+      tiny: Boolean(num),
+      kind: 'address',
+      value: flowVol,
+      sub: exact(flowVol),
+      inside: unitShort(flowVol),
+      change: c.change,
+      href: addrHref(c.address),
+      risk: risk?.category,
+      cluster: c.hop === 1 && shared.has(c.group) ? c.group : undefined,
+      outline: c.hop === 1 && shared.has(c.group) ? c.group : undefined,
+      detail: `${hopNote}${parts(c.received_from, c.sent_to) || exact(flowVol)} · ${counted(c.txs, 'transaction')}`,
+    };
+  });
+
+  const extra = placeholders(rootView);
+  const links = [
+    ...edgeByKey.values(),
+    ...extra.flatMap((p) => payments(rootAddress, p.id, p.received, p.sent, false)),
+    ...sharedLinks(shared),
+  ];
+
+  return {
+    nodes: [focusNode(rootView), ...peerNodes, ...extra.map(({ received, sent, ...node }) => node)],
+    links,
+    peers,
   };
 }

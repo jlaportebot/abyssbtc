@@ -9,7 +9,7 @@ use crate::routes::{self, parse_query};
 use crate::state::{with_flow_labels, AppState};
 use abyss_core::api::{
     AddressFlows, BalancesAt, BalancesQuery, BlockStatsSeries, Label, NetworkDay, NetworkEpoch,
-    PoolsWindow, DEFAULT_FLOW_TOP, DEFAULT_FLOW_TXS, MAX_FLOW_TOP, MAX_FLOW_TXS,
+    PoolsWindow, DEFAULT_FLOW_TOP, DEFAULT_FLOW_TXS, MAX_FLOW_TOP,
 };
 use abyss_core::Explorer;
 use abyss_labels::{LabelIndex, LabelQuery};
@@ -414,16 +414,18 @@ async fn flows<E: Explorer>(
     check_version(version)?;
     routes::check_address(&addr)?;
     let query: FlowsQuery = parse_query(&uri)?;
-    let txs = routes::bounded(query.txs, DEFAULT_FLOW_TXS, MAX_FLOW_TXS, "txs")?;
+    let txs = query.txs.unwrap_or(DEFAULT_FLOW_TXS);
     let top = routes::bounded(query.top, DEFAULT_FLOW_TOP, MAX_FLOW_TOP, "top")?;
     let fresh = st.explorer.address_flows(&addr, txs, top).await?;
     let flows = with_flow_labels(&st.labels, fresh.value);
     let mut rows: Vec<String> = counterparty_rows(&flows).collect();
     rows.extend(rest_rows(&flows).map(FlowRow::line));
-    let stem = format!(
-        "{addr}-flows-newest{txs}-top{top}-h{}",
-        flows.scan.as_of_height
-    );
+    let scope = if txs == 0 {
+        "all".to_owned()
+    } else {
+        format!("newest{txs}")
+    };
+    let stem = format!("{addr}-flows-{scope}-top{top}-h{}", flows.scan.as_of_height);
     table(
         &st,
         Download::new(CSV, stem, "csv", flows.complete),

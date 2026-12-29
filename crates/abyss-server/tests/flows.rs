@@ -90,16 +90,23 @@ async fn flows_answer_has_the_documented_shape_and_sums() {
 
 #[tokio::test]
 async fn flows_honour_txs_and_top() {
-    let (status, out) = get(&format!("/api/address/{ADDRESS}/flows?txs=200&top=2")).await;
+    let (status, out) = get(&format!("/api/address/{ADDRESS}/flows?txs=500&top=2")).await;
     assert_eq!(status, StatusCode::OK);
     assert_sums(&out);
     assert_eq!(number(&out["txs"]), 140);
     assert_eq!(out["counterparties"].as_array().expect("list").len(), 2);
+
+    // txs=0 means all transactions (no upper cap)
+    let (status, all) = get(&format!("/api/address/{ADDRESS}/flows?txs=0&top=5")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_sums(&all);
+    assert_eq!(number(&all["txs"]), 140);
+    assert_eq!(all["counterparties"].as_array().expect("list").len(), 5);
 }
 
 #[tokio::test]
 async fn flows_reject_bad_parameters_and_addresses() {
-    for query in ["txs=0", "txs=201", "top=0", "top=201", "txs=x"] {
+    for query in ["top=0", "top=1001", "txs=x", "txs=-1"] {
         let (status, _) = get(&format!("/api/address/{ADDRESS}/flows?{query}")).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
     }

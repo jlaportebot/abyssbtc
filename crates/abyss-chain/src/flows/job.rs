@@ -6,7 +6,7 @@ use super::TxFlow;
 use crate::address::{Interest, JobStatus, Subscription, Target};
 use crate::core::Core;
 use crate::{in_lane, Lane};
-use abyss_core::api::MAX_FLOW_TXS;
+use abyss_core::api::DEFAULT_FLOW_TXS;
 use abyss_core::{ScriptHash, Txid};
 use moka::sync::Cache;
 use parking_lot::Mutex;
@@ -216,9 +216,12 @@ impl Core {
         }
     }
 
-    /// Drop results that fell out of every window a request can ask for.
+    /// Drop results that fell out of the largest window requested on this job.
     fn prune(&self, job: &FlowJob) {
-        let most = MAX_FLOW_TXS as usize;
+        let most = job
+            .wanted
+            .load(Ordering::Relaxed)
+            .max(DEFAULT_FLOW_TXS as usize);
         if job.results.lock().len() > most {
             let source = job.source.lock().clone();
             let history = self.flow_history(&job.target, &source, most);

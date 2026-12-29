@@ -42,11 +42,12 @@ impl Core {
         let deadline = Instant::now() + self.cfg.address_budget();
         let target = parse_target(address)?;
         let (source, _scan_interest) = self.flow_source(&target).await?;
-        let ticket = self.join_flow_job(&target, source.clone(), txs as usize);
+        let wanted = if txs == 0 { usize::MAX } else { txs as usize };
+        let ticket = self.join_flow_job(&target, source.clone(), wanted);
         // Out of budget is not an error: the answer says how far the analysis got.
         let _ = tokio::time::timeout_at(deadline, ticket.finished()).await;
         let results = Arc::clone(&ticket.job.results);
-        self.flows_answer(&target, &source, &results, (txs as usize, top as usize))
+        self.flows_answer(&target, &source, &results, (wanted, top as usize))
             .await
     }
 

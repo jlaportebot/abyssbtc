@@ -4,7 +4,7 @@ use abyss_core::{ExplorerError, Txid};
 use serde::Deserialize;
 use std::time::Duration;
 
-const DEFAULT_DEPTH: u8 = 3;
+const DEFAULT_DEPTH: u32 = 3;
 const DEFAULT_MAX_NODES: u32 = 500;
 /// Core RPC is capped at 4 in flight; more trace calls only queue ahead of tx lookups.
 const DEFAULT_CONCURRENCY: usize = 4;
@@ -31,9 +31,9 @@ pub struct TraceParams {
     pub root: Txid,
     /// Walk direction.
     pub direction: Direction,
-    /// Hops from the root, `1..=MAX_DEPTH`.
-    pub depth: u8,
-    /// Hard cap on graph nodes, `1..=MAX_NODES`.
+    /// Hops from the root (`0` = unlimited).
+    pub depth: u32,
+    /// Hard cap on graph nodes (`0` = unlimited).
     pub max_nodes: u32,
     /// Flows below this many sats are neither followed nor drawn.
     pub min_value: u64,
@@ -44,11 +44,6 @@ pub struct TraceParams {
 }
 
 impl TraceParams {
-    /// Deepest allowed walk.
-    pub const MAX_DEPTH: u8 = 8;
-    /// Largest allowed graph.
-    pub const MAX_NODES: u32 = 5000;
-
     /// Defaults: forward, depth 3, 500 nodes, no value filter, 4 in flight, 60 s.
     #[must_use]
     pub fn new(root: Txid) -> Self {
@@ -68,17 +63,6 @@ impl TraceParams {
     /// # Errors
     /// [`ExplorerError::BadRequest`] naming the offending parameter.
     pub fn validate(&self) -> Result<(), ExplorerError> {
-        if !(1..=Self::MAX_DEPTH).contains(&self.depth) {
-            return Err(bad("depth", 1, Self::MAX_DEPTH.into(), self.depth.into()));
-        }
-        if !(1..=Self::MAX_NODES).contains(&self.max_nodes) {
-            return Err(bad(
-                "max_nodes",
-                1,
-                Self::MAX_NODES.into(),
-                self.max_nodes.into(),
-            ));
-        }
         if !(1..=MAX_CONCURRENCY).contains(&self.concurrency) {
             return Err(bad(
                 "concurrency",
